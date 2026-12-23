@@ -48,6 +48,9 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
     store = Store(data_path, load_words())
     app.extensions["treewise_store"] = store
     app.extensions["treewise_currencies"] = currency.load_currencies()
+    app.extensions["treewise_themes"] = sorted(
+        path.stem for path in (WEB_DIR / "theme").glob("*.json")
+    )
     app.config.update(
         SECRET_KEY=_load_or_create_secret(data_path),
         SESSION_COOKIE_HTTPONLY=True,

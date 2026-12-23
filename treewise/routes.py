@@ -82,6 +82,11 @@ def currencies():
     return jsonify(current_app.extensions["treewise_currencies"])
 
 
+@api_bp.get("/themes")
+def themes():
+    return jsonify(current_app.extensions["treewise_themes"])
+
+
 
 @api_bp.get("/ledgers")
 def list_ledgers():

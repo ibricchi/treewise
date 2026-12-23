@@ -198,6 +198,7 @@
     "ledger.tabSettlements": "Settlements",
     "ledger.tabExpenses": "Expenses",
     "landing.recent": "Recently accessed",
-    "landing.removeRecent": "Remove from recently accessed"
+    "landing.removeRecent": "Remove from recently accessed",
+    "theme.switch": "Change theme"
   }
 }

@@ -8,6 +8,7 @@ import { renderAdmin } from "./admin.js";
 import { escapeHtml } from "./ui.js";
 import { registerServiceWorker } from "./pwa.js";
 import { initI18n, cycleLocale, localeFlag, t } from "./i18n.js";
+import { initTheme, cycleTheme, themeIcon } from "./theme.js";
 
 const root = document.getElementById("view");
 
@@ -64,6 +65,11 @@ function renderChrome() {
   const langButton = document.getElementById("lang-toggle");
   langButton.title = t("lang.switch");
   langButton.setAttribute("aria-label", t("lang.switch"));
+
+  document.getElementById("theme-icon").textContent = themeIcon();
+  const themeButton = document.getElementById("theme-toggle");
+  themeButton.title = t("theme.switch");
+  themeButton.setAttribute("aria-label", t("theme.switch"));
 
   const userArea = document.getElementById("user-area");
   userArea.hidden = !loggedIn;
@@ -148,7 +154,7 @@ async function route() {
 }
 
 async function bootstrap() {
-  await initI18n();
+  await Promise.all([initI18n(), initTheme()]);
   try {
     const status = await api.setupStatus();
     state.setupRequired = Boolean(status.setup_required);
@@ -164,6 +170,10 @@ async function bootstrap() {
     cycleLocale();
     renderChrome();
     route();
+  });
+  document.getElementById("theme-toggle").addEventListener("click", () => {
+    cycleTheme();
+    renderChrome();
   });
   window.addEventListener("hashchange", route);
   await route();

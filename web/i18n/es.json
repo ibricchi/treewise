@@ -198,6 +198,7 @@
     "ledger.tabSettlements": "Liquidaciones",
     "ledger.tabExpenses": "Gastos",
     "landing.recent": "Accedidos recientemente",
-    "landing.removeRecent": "Quitar de accedidos recientemente"
+    "landing.removeRecent": "Quitar de accedidos recientemente",
+    "theme.switch": "Cambiar tema"
   }
 }
