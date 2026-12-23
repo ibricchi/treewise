@@ -199,6 +199,7 @@
     "ledger.tabExpenses": "Gastos",
     "landing.recent": "Accedidos recientemente",
     "landing.removeRecent": "Quitar de accedidos recientemente",
-    "theme.switch": "Cambiar tema"
+    "theme.switch": "Cambiar tema",
+    "nav.menu": "Menú"
   }
 }

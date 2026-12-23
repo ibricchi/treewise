@@ -199,6 +199,7 @@
     "ledger.tabExpenses": "Expenses",
     "landing.recent": "Recently accessed",
     "landing.removeRecent": "Remove from recently accessed",
-    "theme.switch": "Change theme"
+    "theme.switch": "Change theme",
+    "nav.menu": "Menu"
   }
 }

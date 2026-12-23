@@ -199,6 +199,7 @@
     "ledger.tabExpenses": "Dépenses",
     "landing.recent": "Consultés récemment",
     "landing.removeRecent": "Retirer des carnets récents",
-    "theme.switch": "Changer de thème"
+    "theme.switch": "Changer de thème",
+    "nav.menu": "Menu"
   }
 }

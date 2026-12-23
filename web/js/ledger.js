@@ -437,8 +437,8 @@ function renderLedgerView(root, data, currencyList, activeTab) {
         <div class="topline">
           <a class="back" href="#/">← ${t("common.ledgersBack")}</a>
           <div class="header-actions">
-            <button class="btn small primary" id="share-ledger" type="button">${t("ledger.share")}</button>
-            ${data.has_password ? `<button class="btn small" id="lock-ledger" type="button">${t("ledger.lock")}</button>` : ""}
+            <button class="btn small primary" id="share-ledger" type="button" title="${t("ledger.share")}" aria-label="${t("ledger.share")}"><svg class="share-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.6" y1="13.5" x2="15.4" y2="17.5"/><line x1="15.4" y1="6.5" x2="8.6" y2="10.5"/></svg><span class="btn-label">${t("ledger.share")}</span></button>
+            ${data.has_password ? `<button class="btn small" id="lock-ledger" type="button" title="${t("ledger.lock")}" aria-label="${t("ledger.lock")}"><span aria-hidden="true">🔒</span><span class="btn-label">${t("ledger.lock")}</span></button>` : ""}
           </div>
         </div>
         <h1 class="hand-title">${escapeHtml(data.name)}</h1>
@@ -452,7 +452,7 @@ function renderLedgerView(root, data, currencyList, activeTab) {
         ${tabContentHtml(activeTab, data, peopleById, individuals, nameOf, effectiveCurrencies)}
       </div>
     </div>
-    <button class="fab" id="add-expense-fab" type="button" aria-label="Add expense" title="Add expense">+</button>
+    <button class="fab" id="add-expense-fab" type="button" aria-label="${t("ledger.addExpense")}" title="${t("ledger.addExpense")}"><svg class="fab-plus" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
   `;
 
   let settingsCurrencyContainer = null;

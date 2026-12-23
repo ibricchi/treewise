@@ -1,6 +1,6 @@
 // Network-first service worker: always try the network so updates are picked
 // up immediately; fall back to the cache when offline.
-const CACHE = "treewise-v9";
+const CACHE = "treewise-v10";
 const SHELL = [
   "/",
   "/manifest.json",

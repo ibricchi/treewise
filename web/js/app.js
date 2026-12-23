@@ -23,6 +23,11 @@ function closeModal() {
   document.body.classList.remove("modal-open");
 }
 
+function closeMenu() {
+  document.getElementById("topbar-nav")?.classList.remove("open");
+  document.getElementById("menu-toggle")?.setAttribute("aria-expanded", "false");
+}
+
 function currentPath() {
   const hash = location.hash.replace(/^#/, "");
   if (!hash) return "/";
@@ -71,6 +76,9 @@ function renderChrome() {
   themeButton.title = t("theme.switch");
   themeButton.setAttribute("aria-label", t("theme.switch"));
 
+  const menuButton = document.getElementById("menu-toggle");
+  menuButton.setAttribute("aria-label", t("nav.menu"));
+
   const userArea = document.getElementById("user-area");
   userArea.hidden = !loggedIn;
   userArea.innerHTML = loggedIn
@@ -108,6 +116,7 @@ function requireLogin() {
 
 async function route() {
   closeModal();
+  closeMenu();
   const path = currentPath();
 
   if (path.startsWith("/l/")) {
@@ -174,6 +183,22 @@ async function bootstrap() {
   document.getElementById("theme-toggle").addEventListener("click", () => {
     cycleTheme();
     renderChrome();
+  });
+
+  const menuToggle = document.getElementById("menu-toggle");
+  const topbarNav = document.getElementById("topbar-nav");
+  menuToggle.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = topbarNav.classList.toggle("open");
+    menuToggle.setAttribute("aria-expanded", String(open));
+  });
+  document.addEventListener("click", (event) => {
+    if (!topbarNav.classList.contains("open")) return;
+    if (topbarNav.contains(event.target) || menuToggle.contains(event.target)) return;
+    closeMenu();
+  });
+  topbarNav.addEventListener("click", (event) => {
+    if (event.target.closest("a")) closeMenu();
   });
   window.addEventListener("hashchange", route);
   await route();

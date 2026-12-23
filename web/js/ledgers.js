@@ -27,7 +27,7 @@ export function ledgerListHtml(ledgers, { recent = false } = {}) {
         ? `<button class="btn small recent-remove" type="button" data-remove-recent="${escapeHtml(ledger.id)}" title="${t("landing.removeRecent")}" aria-label="${t("landing.removeRecent")}">×</button>`
         : `<button class="btn small" type="button" data-clear-password="${escapeHtml(ledger.id)}" ${ledger.locked ? "" : "disabled"}>${t("ledgers.clearPassword")}</button>
            <button class="btn small danger" type="button" data-delete-ledger="${escapeHtml(ledger.id)}">${t("ledgers.delete")}</button>`;
-      return `<li class="admin-ledger ledger-row">
+      return `<li class="admin-ledger ledger-row${recent ? " recent-row" : ""}">
         <div class="ledger-main">
           <div class="tx-head">
             <a class="admin-ledger-link" href="/#/l/${encodeURIComponent(ledger.id)}">
