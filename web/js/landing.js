@@ -1,42 +1,43 @@
 import { api } from "./api.js";
 import { toast } from "./ui.js";
+import { t } from "./i18n.js";
 
 export function renderLanding(root, state) {
   const createCard = state.user
     ? `<form id="new-ledger-form" class="paper-card" autocomplete="off">
-        <h2>New ledger</h2>
-        <label>Ledger name
-          <input type="text" name="name" required maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Summer trip">
+        <h2>${t("landing.newLedger")}</h2>
+        <label>${t("landing.ledgerName")}
+          <input type="text" name="name" required maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="${t("landing.ledgerNamePlaceholder")}">
         </label>
-        <label>Password (optional)
-          <input type="text" class="secret-input" name="ledger_secret" minlength="4" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Leave blank for no password">
+        <label>${t("landing.passwordOptional")}
+          <input type="text" class="secret-input" name="ledger_secret" minlength="4" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="${t("landing.passwordPlaceholder")}">
         </label>
-        <p class="muted small">Every currency is allowed by default. You can restrict currencies later in Settings.</p>
-        <button class="btn primary" type="submit">Create ledger</button>
+        <p class="muted small">${t("landing.currencyNote")}</p>
+        <button class="btn primary" type="submit">${t("landing.create")}</button>
       </form>`
     : `<div class="paper-card login-cta">
-        <h2>New ledger</h2>
-        <p class="muted">Log in to create a new ledger. Ask your site admin if you need an account.</p>
-        <a class="btn primary" href="#/login">Log in</a>
+        <h2>${t("landing.newLedger")}</h2>
+        <p class="muted">${t("landing.loginToCreate")}</p>
+        <a class="btn primary" href="#/login">${t("nav.login")}</a>
       </div>`;
 
   root.innerHTML = `
     <section class="landing">
       <div class="landing-title">
         <h1 class="hand-title">Treewise</h1>
-        <p>Open a ledger with its 5-word id${state.user ? ", or start a new one" : ""}.</p>
+        <p>${t(state.user ? "landing.openOrCreate" : "landing.openOnly")}</p>
       </div>
 
       <div class="landing-grid">
         ${createCard}
 
         <form id="open-ledger-form" class="paper-card" autocomplete="off">
-          <h2>Open ledger</h2>
-          <p class="muted">Write in the ledger id you were given.</p>
-          <label>Ledger id
+          <h2>${t("landing.openLedger")}</h2>
+          <p class="muted">${t("landing.openHint")}</p>
+          <label>${t("landing.ledgerId")}
             <input type="text" name="ledger_id" required autocomplete="off" data-lpignore="true" data-1p-ignore="true" spellcheck="false" placeholder="apple-river-cloud-stone-tree">
           </label>
-          <button class="btn" type="submit">Open ledger</button>
+          <button class="btn" type="submit">${t("landing.openLedger")}</button>
         </form>
       </div>
     </section>
@@ -49,9 +50,7 @@ export function renderLanding(root, state) {
       const form = event.currentTarget;
       const button = form.querySelector("button[type=submit]");
       const password = form.elements["ledger_secret"].value;
-      const body = {
-        name: form.elements["name"].value,
-      };
+      const body = { name: form.elements["name"].value };
       if (password) body.password = password;
 
       button.disabled = true;
@@ -73,7 +72,7 @@ export function renderLanding(root, state) {
     event.preventDefault();
     const id = event.currentTarget.elements["ledger_id"].value.trim().toLowerCase();
     if (!id) {
-      toast("Enter a ledger id", "error");
+      toast(t("landing.enterId"), "error");
       return;
     }
     location.hash = `#/l/${encodeURIComponent(id)}`;

@@ -7,6 +7,7 @@ import { renderLedgers } from "./ledgers.js";
 import { renderAdmin } from "./admin.js";
 import { escapeHtml } from "./ui.js";
 import { registerServiceWorker } from "./pwa.js";
+import { initI18n, cycleLocale, localeFlag, t } from "./i18n.js";
 
 const root = document.getElementById("view");
 
@@ -44,22 +45,34 @@ function handleUnauthorized() {
 
 function renderChrome() {
   const loggedIn = Boolean(state.user);
+  document.getElementById("tagline").textContent = t("app.tagline");
+
   const loginLink = document.getElementById("nav-login");
   loginLink.hidden = loggedIn;
-  loginLink.textContent = state.setupRequired && !loggedIn ? "Set up" : "Log in";
+  loginLink.textContent = state.setupRequired && !loggedIn ? t("nav.setup") : t("nav.login");
   loginLink.href = state.setupRequired && !loggedIn ? "#/setup" : "#/login";
 
-  document.getElementById("nav-ledgers").hidden = !loggedIn;
-  document.getElementById("nav-settings").hidden = !loggedIn;
-  document.getElementById("nav-admin").hidden =
-    !loggedIn || state.user.role !== "admin";
+  const navLedgers = document.getElementById("nav-ledgers");
+  navLedgers.hidden = !loggedIn;
+  navLedgers.textContent = t("nav.ledgers");
+  const navSettings = document.getElementById("nav-settings");
+  navSettings.hidden = !loggedIn;
+  navSettings.textContent = t("nav.settings");
+  const navAdmin = document.getElementById("nav-admin");
+  navAdmin.hidden = !loggedIn || state.user.role !== "admin";
+  navAdmin.textContent = t("nav.admin");
+
+  document.getElementById("lang-flag").textContent = localeFlag();
+  const langButton = document.getElementById("lang-toggle");
+  langButton.title = t("lang.switch");
+  langButton.setAttribute("aria-label", t("lang.switch"));
 
   const userArea = document.getElementById("user-area");
   userArea.hidden = !loggedIn;
   userArea.innerHTML = loggedIn
     ? `<span class="who">${escapeHtml(state.user.username)}</span>
-       <span class="role">${escapeHtml(state.user.role)}</span>
-       <button class="btn small" id="logout-btn" type="button">Log out</button>`
+       <span class="role">${escapeHtml(t(`role.${state.user.role}`))}</span>
+       <button class="btn small" id="logout-btn" type="button">${t("nav.logout")}</button>`
     : "";
   if (!loggedIn) return;
 
@@ -137,6 +150,7 @@ async function route() {
 }
 
 async function bootstrap() {
+  await initI18n();
   try {
     const status = await api.setupStatus();
     state.setupRequired = Boolean(status.setup_required);
@@ -148,6 +162,11 @@ async function bootstrap() {
   state.refreshChrome = renderChrome;
   state.handleUnauthorized = handleUnauthorized;
   renderChrome();
+  document.getElementById("lang-toggle").addEventListener("click", () => {
+    cycleLocale();
+    renderChrome();
+    route();
+  });
   window.addEventListener("hashchange", route);
   await route();
   registerServiceWorker();

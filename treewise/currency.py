@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
-import threading
+from pathlib import Path
 import urllib.error
 import urllib.request
 
@@ -16,35 +16,20 @@ _TIMEOUT_SECONDS = 8
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
-class CurrencyCatalog:
-    def __init__(self) -> None:
-        self._codes: list[str] = []
-        self._loaded = False
-        self._lock = threading.Lock()
+CURRENCIES_FILE = Path(__file__).resolve().parent.parent / "currencies.txt"
 
-    @property
-    def loaded(self) -> bool:
-        return self._loaded
 
-    def load(self) -> bool:
-        with self._lock:
-            try:
-                rates = fetch_usd_rates()
-            except UpstreamError:
-                return False
-            codes = sorted(
-                {
-                    str(code).upper()
-                    for code in rates
-                    if isinstance(code, str) and re.match(r"^[A-Za-z]{3}$", code)
-                }
-            )
-            self._codes = codes
-            self._loaded = True
-            return True
-
-    def currencies(self) -> list[str]:
-        return list(self._codes)
+def load_currencies(path: Path = CURRENCIES_FILE) -> list[str]:
+    codes = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        code = line.strip().upper()
+        if not code:
+            continue
+        if not CURRENCY_RE.match(code):
+            raise ValueError(f"invalid currency code in {path.name}: {line!r}")
+        if code not in codes:
+            codes.append(code)
+    return codes
 
 
 def fetch_usd_rates() -> dict[str, float]:

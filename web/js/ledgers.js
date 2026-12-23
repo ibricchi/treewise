@@ -1,38 +1,39 @@
 import { api } from "./api.js";
 import { escapeHtml, formatTime, toast } from "./ui.js";
+import { t } from "./i18n.js";
 
 export function ledgerListHtml(ledgers) {
-  if (ledgers.length === 0) return `<p class="muted">No ledgers yet.</p>`;
+  if (ledgers.length === 0) return `<p class="muted">${t("ledgers.none")}</p>`;
   return `<ul class="admin-ledgers">${ledgers
     .map((ledger) => {
       const people = ledger.people.length
         ? ledger.people
             .map((name) => `<span class="badge">${escapeHtml(name)}</span>`)
             .join(" ")
-        : `<span class="muted small">No people added yet</span>`;
+        : `<span class="muted small">${t("ledgers.noPeople")}</span>`;
       const currencies = ledger.currencies.length
         ? ledger.currencies.join(", ")
-        : "all currencies";
+        : t("common.allCurrencies");
       return `<li class="admin-ledger ledger-row">
         <div class="ledger-main">
           <div class="tx-head">
             <a class="admin-ledger-link" href="/#/l/${encodeURIComponent(ledger.id)}">
-              <strong>${escapeHtml(ledger.name || "(unnamed ledger)")}</strong>
+              <strong>${escapeHtml(ledger.name || t("ledgers.unnamed"))}</strong>
             </a>
-            <span class="small muted">${ledger.locked ? "🔒 password protected" : "open"}</span>
+            <span class="small muted">${ledger.locked ? t("ledgers.passwordProtected") : t("ledgers.open")}</span>
           </div>
           <div class="small muted">
             id: <code>${escapeHtml(ledger.id)}</code> ·
-            created ${escapeHtml(formatTime(ledger.created_at))} ·
-            currencies: ${escapeHtml(currencies)}
+            ${t("ledgers.created")} ${escapeHtml(formatTime(ledger.created_at))} ·
+            ${t("ledgers.currencies")}: ${escapeHtml(currencies)}
           </div>
           <div class="admin-people">
-            <span class="muted small">People:</span> ${people}
+            <span class="muted small">${t("ledger.people")}</span> ${people}
           </div>
         </div>
         <div class="ledger-actions">
-          <button class="btn small" type="button" data-clear-password="${escapeHtml(ledger.id)}" ${ledger.locked ? "" : "disabled"}>Clear password</button>
-          <button class="btn small danger" type="button" data-delete-ledger="${escapeHtml(ledger.id)}">Delete</button>
+          <button class="btn small" type="button" data-clear-password="${escapeHtml(ledger.id)}" ${ledger.locked ? "" : "disabled"}>${t("ledgers.clearPassword")}</button>
+          <button class="btn small danger" type="button" data-delete-ledger="${escapeHtml(ledger.id)}">${t("ledgers.delete")}</button>
         </div>
       </li>`;
     })
@@ -56,10 +57,10 @@ export function wireLedgerListActions(root, ledgers, onChanged, state) {
   root.querySelectorAll("[data-clear-password]").forEach((button) => {
     button.addEventListener("click", async () => {
       const ledger = byId.get(button.dataset.clearPassword);
-      if (!ledger || !confirm(`Clear password protection on "${ledger.name}"?`)) return;
+      if (!ledger || !confirm(t("ledgers.confirmClear", { name: ledger.name }))) return;
       await runAction(button, state, async () => {
         await api.clearLedgerPassword(ledger.id);
-        toast("Password cleared");
+        toast(t("ledgers.passwordCleared"));
         await onChanged();
       });
     });
@@ -68,17 +69,10 @@ export function wireLedgerListActions(root, ledgers, onChanged, state) {
   root.querySelectorAll("[data-delete-ledger]").forEach((button) => {
     button.addEventListener("click", async () => {
       const ledger = byId.get(button.dataset.deleteLedger);
-      if (
-        !ledger ||
-        !confirm(
-          `Delete "${ledger.name}" and all of its transactions? This cannot be undone.`
-        )
-      ) {
-        return;
-      }
+      if (!ledger || !confirm(t("ledgers.confirmDelete", { name: ledger.name }))) return;
       await runAction(button, state, async () => {
         await api.deleteLedger(ledger.id);
-        toast("Ledger deleted");
+        toast(t("ledgers.deleted"));
         await onChanged();
       });
     });
@@ -86,7 +80,7 @@ export function wireLedgerListActions(root, ledgers, onChanged, state) {
 }
 
 export async function renderLedgers(root, state) {
-  root.innerHTML = `<div class="loading">Loading ledgers…</div>`;
+  root.innerHTML = `<div class="loading">${t("common.loadingLedgers")}</div>`;
 
   let ledgers;
   try {
@@ -95,24 +89,29 @@ export async function renderLedgers(root, state) {
     if (err.status === 401) return state.handleUnauthorized?.();
     root.innerHTML = `
       <section class="centered-card paper-card">
-        <p><a class="back" href="#/">← Home</a></p>
-        <h1 class="hand-title">My ledgers</h1>
+        <p><a class="back" href="#/">← ${t("common.home")}</a></p>
+        <h1 class="hand-title">${t("ledgers.title")}</h1>
         <div class="error-box">${escapeHtml(err.message)}</div>
       </section>`;
     return;
   }
 
+  const countText = t(
+    ledgers.length === 1 ? "ledgers.countByYouOne" : "ledgers.countByYouMany",
+    { count: ledgers.length }
+  );
+
   root.innerHTML = `
     <div class="notebook-page">
       <header class="notebook-header">
         <div class="topline">
-          <a class="back" href="#/">← Home</a>
+          <a class="back" href="#/">← ${t("common.home")}</a>
           <div class="header-actions">
-            <button class="btn small" id="ledgers-refresh" type="button">Refresh</button>
+            <button class="btn small" id="ledgers-refresh" type="button">${t("common.refresh")}</button>
           </div>
         </div>
-        <h1 class="hand-title">My ledgers</h1>
-        <p class="muted">${ledgers.length} ledger${ledgers.length === 1 ? "" : "s"} created by you</p>
+        <h1 class="hand-title">${t("ledgers.title")}</h1>
+        <p class="muted">${countText}</p>
       </header>
       <section class="sheet-section">${ledgerListHtml(ledgers)}</section>
     </div>`;

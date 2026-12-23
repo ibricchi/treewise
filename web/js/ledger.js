@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { t } from "./i18n.js";
 import {
   escapeHtml,
   formatMoney,
@@ -10,15 +11,15 @@ import {
 } from "./ui.js";
 
 const TABS = [
-  { key: "ledger", label: "Ledger" },
-  { key: "people", label: "People" },
-  { key: "convert", label: "Convert" },
-  { key: "settings", label: "Settings" },
+  { key: "ledger", labelKey: "ledger.tabLedger" },
+  { key: "people", labelKey: "ledger.tabPeople" },
+  { key: "convert", labelKey: "ledger.tabConvert" },
+  { key: "settings", labelKey: "ledger.tabSettings" },
 ];
 
 export async function renderLedger(root, ledgerId, activeTab = "ledger") {
   if (!TABS.some((tab) => tab.key === activeTab)) activeTab = "ledger";
-  root.innerHTML = `<div class="loading">Opening ledger…</div>`;
+  root.innerHTML = `<div class="loading">${t("ledger.opening")}</div>`;
 
   let data;
   try {
@@ -45,8 +46,8 @@ export async function renderLedger(root, ledgerId, activeTab = "ledger") {
 function renderError(root, message) {
   root.innerHTML = `
     <section class="centered-card paper-card">
-      <p><a class="back" href="#/">← All ledgers</a></p>
-      <h1 class="hand-title">Not found</h1>
+      <p><a class="back" href="#/">← ${t("common.ledgersBack")}</a></p>
+      <h1 class="hand-title">${t("ledger.notFound")}</h1>
       <div class="error-box">${escapeHtml(message)}</div>
     </section>`;
 }
@@ -54,14 +55,14 @@ function renderError(root, message) {
 function renderUnlock(root, data) {
   root.innerHTML = `
     <section class="centered-card paper-card">
-      <p><a class="back" href="#/">← All ledgers</a></p>
+      <p><a class="back" href="#/">← ${t("common.ledgersBack")}</a></p>
       <h1 class="hand-title">${escapeHtml(data.name)}</h1>
-      <p class="muted">Ledger <code>${escapeHtml(data.id)}</code> is password protected.</p>
+      <p class="muted">${t("ledger.protected", { id: `<code>${escapeHtml(data.id)}</code>` })}</p>
       <form id="unlock-form" autocomplete="off">
-        <label>Password
+        <label>${t("auth.password")}
           <input type="text" class="secret-input" name="ledger_secret" required autofocus autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other">
         </label>
-        <button class="btn primary" type="submit">Unlock ledger</button>
+        <button class="btn primary" type="submit">${t("ledger.unlock")}</button>
       </form>
     </section>`;
 
@@ -81,13 +82,13 @@ function renderUnlock(root, data) {
 }
 
 function personLabel(person) {
-  return person.kind === "joint" ? `${person.name} (joint)` : person.name;
+  return person.kind === "joint" ? `${person.name} (${t("ledger.joint")})` : person.name;
 }
 
 function peopleSectionHtml(data, peopleById, individuals) {
   const peopleHtml =
     data.people.length === 0
-      ? `<li class="muted">No people yet. Add someone below.</li>`
+      ? `<li class="muted">${t("ledger.peopleEmpty")}</li>`
       : data.people
           .map((person) => {
             let extra = "";
@@ -98,13 +99,13 @@ function peopleSectionHtml(data, peopleById, individuals) {
                   return `${escapeHtml(name)} ${escapeHtml(member.weight)}`;
                 })
                 .join(" : ");
-              extra = `<span class="badge">joint</span> <span class="muted">${split}</span>`;
+              extra = `<span class="badge">${t("ledger.joint")}</span> <span class="muted">${split}</span>`;
             }
             return `<li>
               <strong>${escapeHtml(person.name)}</strong>
               ${extra}
               <span class="person-actions">
-                <button class="btn small danger" data-delete-person="${escapeHtml(person.id)}" data-person-name="${escapeHtml(person.name)}">Remove</button>
+                <button class="btn small danger" data-delete-person="${escapeHtml(person.id)}" data-person-name="${escapeHtml(person.name)}">${t("ledger.remove")}</button>
               </span>
             </li>`;
           })
@@ -117,34 +118,34 @@ function peopleSectionHtml(data, peopleById, individuals) {
             (person) => `<label class="joint-row">
               <input type="checkbox" value="${escapeHtml(person.id)}">
               <span>${escapeHtml(person.name)}</span>
-              <input type="number" class="weight-input" value="1" min="0.0001" step="any" aria-label="Weight for ${escapeHtml(person.name)}">
+              <input type="number" class="weight-input" value="1" min="0.0001" step="any" aria-label="${escapeHtml(t("ledger.weightFor", { name: person.name }))}">
             </label>`
           )
           .join("")
-      : `<p class="muted">Add at least two individual people to create a joint user.</p>`;
+      : `<p class="muted">${t("ledger.jointNeedTwo")}</p>`;
 
   return `
     <section class="sheet-section">
-      <h2>People</h2>
-      <p class="muted">Joint users act like one participant in expenses, but their share is split across their members for settlement.</p>
+      <h2>${t("ledger.tabPeople")}</h2>
+      <p class="muted">${t("ledger.peopleExplain")}</p>
       <ul class="people-list">${peopleHtml}</ul>
       <div class="two-col">
         <form id="add-person-form" class="note-box" autocomplete="off">
-          <h3>Add person</h3>
-          <label>Name
-            <input type="text" name="name" required maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Alice">
+          <h3>${t("ledger.addPerson")}</h3>
+          <label>${t("ledger.name")}
+            <input type="text" name="name" required maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="${t("ledger.personPlaceholder")}">
           </label>
-          <button class="btn primary" type="submit">Add person</button>
+          <button class="btn primary" type="submit">${t("ledger.addPerson")}</button>
         </form>
 
         <form id="add-joint-form" class="note-box" autocomplete="off">
-          <h3>Add joint user</h3>
-          <label>Name
-            <input type="text" name="name" required maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Household">
+          <h3>${t("ledger.addJoint")}</h3>
+          <label>${t("ledger.name")}
+            <input type="text" name="name" required maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="${t("ledger.jointPlaceholder")}">
           </label>
-          <p class="muted small">Pick the people and their share weights, e.g. 3 and 7.</p>
+          <p class="muted small">${t("ledger.jointHint")}</p>
           <div class="joint-members">${jointRows}</div>
-          <button class="btn" type="submit" ${individuals.length < 2 ? "disabled" : ""}>Add joint user</button>
+          <button class="btn" type="submit" ${individuals.length < 2 ? "disabled" : ""}>${t("ledger.addJoint")}</button>
         </form>
       </div>
     </section>`;
@@ -171,7 +172,7 @@ function expenseFormHtml(data, effectiveCurrencies, tx = null) {
       return `<div class="share-row">
         <input type="checkbox" id="split-${escapeHtml(person.id)}" value="${escapeHtml(person.id)}" ${share ? "checked" : ""}>
         <label for="split-${escapeHtml(person.id)}" style="margin:0;color:var(--ink)">${escapeHtml(personLabel(person))}</label>
-        <input type="number" class="share-input" value="${share ? escapeHtml(share.weight) : 1}" min="0.0001" step="any" aria-label="Share weight for ${escapeHtml(personLabel(person))}">
+        <input type="number" class="share-input" value="${share ? escapeHtml(share.weight) : 1}" min="0.0001" step="any" aria-label="${escapeHtml(t("ledger.shareWeightFor", { name: personLabel(person) }))}">
       </div>`;
     })
     .join("");
@@ -179,24 +180,24 @@ function expenseFormHtml(data, effectiveCurrencies, tx = null) {
   return `
     <form id="expense-form" autocomplete="off">
       <div class="grid">
-        <label>Description
-          <input type="text" name="description" required maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Dinner" value="${escapeHtml(tx?.description || "")}">
+        <label>${t("ledger.description")}
+          <input type="text" name="description" required maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="${t("ledger.descriptionPlaceholder")}" value="${escapeHtml(tx?.description || "")}">
         </label>
-        <label>Amount
+        <label>${t("ledger.amount")}
           <input type="number" name="amount" required min="0.0001" step="any" autocomplete="off" placeholder="0.00" value="${escapeHtml(tx?.amount ?? "")}">
         </label>
-        <label>Currency
+        <label>${t("ledger.currency")}
           <select name="currency">${currencyOptions}</select>
         </label>
-        <label>Paid by
+        <label>${t("ledger.paidBy")}
           <select name="paid_by">${paidByOptions}</select>
         </label>
       </div>
       <fieldset>
-        <legend>Split between <span class="muted">(optional custom weights)</span></legend>
+        <legend>${t("ledger.splitBetween")} <span class="muted">${t("ledger.optionalWeights")}</span></legend>
         <div class="shares-grid">${shareRows}</div>
       </fieldset>
-      <button class="btn primary" type="submit">${tx ? "Save changes" : "Add expense"}</button>
+      <button class="btn primary" type="submit">${t(tx ? "ledger.saveChanges" : "ledger.addExpense")}</button>
     </form>`;
 }
 
@@ -209,8 +210,8 @@ function settlementSectionHtml(data) {
 
   if (activeCurrencies.length === 0) {
     return `<section class="sheet-section">
-      <h2>Settlement</h2>
-      <p class="muted">All settled up.</p>
+      <h2>${t("ledger.settlement")}</h2>
+      <p class="muted">${t("ledger.allSettled")}</p>
     </section>`;
   }
 
@@ -230,7 +231,7 @@ function settlementSectionHtml(data) {
       const transfers = entry.transfers
         .map(
           (transfer) => `<li>
-            ${escapeHtml(transfer.from_name)} pays ${escapeHtml(transfer.to_name)}
+            ${escapeHtml(transfer.from_name)} ${t("ledger.pays")} ${escapeHtml(transfer.to_name)}
             <strong>${escapeHtml(formatMoney(transfer.amount, entry.currency))}</strong>
           </li>`
         )
@@ -241,7 +242,7 @@ function settlementSectionHtml(data) {
         <ul class="balance-list">${balances}</ul>
         ${
           transfers
-            ? `<p class="small"><strong>Suggested settlements</strong></p><ul class="transfer-list">${transfers}</ul>`
+            ? `<p class="small"><strong>${t("ledger.suggested")}</strong></p><ul class="transfer-list">${transfers}</ul>`
             : ""
         }
       </div>`;
@@ -250,8 +251,8 @@ function settlementSectionHtml(data) {
 
   return `
     <section class="sheet-section">
-      <h2>Settlement</h2>
-      <p class="muted">Net balances per individual. Positive means they are owed; negative means they owe.</p>
+      <h2>${t("ledger.settlement")}</h2>
+      <p class="muted">${t("ledger.netBalances")}</p>
       ${blocks}
     </section>`;
 }
@@ -261,15 +262,15 @@ function transactionHtml(tx, nameOf) {
     const shares = (tx.shares || [])
       .map((share) => `${escapeHtml(nameOf(share.person_id))} ×${escapeHtml(share.weight)}`)
       .join(", ");
-    return `<li class="tx tx-editable" data-edit-expense="${escapeHtml(tx.id)}" tabindex="0" role="button" title="Click to edit" aria-label="Edit expense ${escapeHtml(tx.description)}">
+    return `<li class="tx tx-editable" data-edit-expense="${escapeHtml(tx.id)}" tabindex="0" role="button" title="${t("ledger.clickToEdit")}" aria-label="${escapeHtml(t("ledger.editExpenseAria", { description: tx.description }))}">
       <div class="tx-head">
         <strong>${escapeHtml(tx.description)}</strong>
         <span>${escapeHtml(formatMoney(tx.amount, tx.currency))}</span>
       </div>
       <div class="muted small">
         ${escapeHtml(formatTime(tx.created_at))} ·
-        Paid by ${escapeHtml(nameOf(tx.paid_by))} ·
-        For ${shares}
+        ${t("ledger.paidBy")} ${escapeHtml(nameOf(tx.paid_by))} ·
+        ${t("ledger.for")} ${shares}
       </div>
     </li>`;
   }
@@ -283,12 +284,12 @@ function transactionHtml(tx, nameOf) {
       .join(", ");
     return `<li class="tx conversion">
       <div class="tx-head">
-        <strong>${escapeHtml(tx.description || "Currency conversion")}</strong>
-        <span class="badge">conversion</span>
+        <strong>${escapeHtml(tx.description || t("ledger.currencyConversion"))}</strong>
+        <span class="badge">${t("ledger.conversion")}</span>
       </div>
       <div class="muted small">
         ${escapeHtml(formatTime(tx.created_at))} ·
-        Converted balances to ${escapeHtml(tx.to_currency)} ·
+        ${escapeHtml(t("ledger.convertedTo", { currency: tx.to_currency }))} ·
         ${rates}
       </div>
     </li>`;
@@ -301,13 +302,13 @@ function transactionsSectionHtml(data, nameOf) {
   const transactions = data.transactions || [];
   if (transactions.length === 0) {
     return `<section class="sheet-section">
-      <h2>Expenses</h2>
-      <p class="muted">Nothing written down yet. Tap the <strong>+</strong> to add an expense.</p>
+      <h2>${t("ledger.expenses")}</h2>
+      <p class="muted">${t("ledger.noExpenses")}</p>
     </section>`;
   }
   const items = [...transactions].reverse().map((tx) => transactionHtml(tx, nameOf)).join("");
   return `<section class="sheet-section">
-    <h2>Expenses</h2>
+    <h2>${t("ledger.expenses")}</h2>
     <ul class="tx-list">${items}</ul>
   </section>`;
 }
@@ -317,51 +318,54 @@ function conversionSectionHtml(data, effectiveCurrencies) {
     .map((code) => `<option value="${escapeHtml(code)}">${escapeHtml(code)}</option>`)
     .join("");
   return `<section class="sheet-section">
-    <h2>Convert balances</h2>
-    <p class="muted">Fetches live exchange rates and converts balances in the currencies present at this point into one target currency. Other currencies are left alone.</p>
+    <h2>${t("ledger.convertBalances")}</h2>
+    <p class="muted">${t("ledger.convertDescription")}</p>
     <form id="convert-form" class="note-box" autocomplete="off">
       <div class="grid">
-        <label>New currency
+        <label>${t("ledger.newCurrency")}
           <select name="to_currency">${options}</select>
         </label>
-        <label>Description (optional)
-          <input type="text" name="description" maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Settle in EUR">
+        <label>${t("ledger.descriptionOptional")}
+          <input type="text" name="description" maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="${t("ledger.settlePlaceholder")}">
         </label>
       </div>
-      <button class="btn" type="submit">Convert balances</button>
+      <button class="btn" type="submit">${t("ledger.convertBalances")}</button>
     </form>
   </section>`;
 }
 
 function settingsSectionHtml(data) {
+  const currencyCount = data.currencies.length
+    ? t("ledger.selectedCount", { count: data.currencies.length })
+    : t("common.allCurrencies");
   return `<section class="sheet-section">
-    <h2>Settings</h2>
+    <h2>${t("ledger.tabSettings")}</h2>
     <form id="config-form" class="note-box" autocomplete="off">
-      <label>Ledger name
+      <label>${t("ledger.ledgerName")}
         <input type="text" name="name" required maxlength="80" autocomplete="off" data-lpignore="true" data-1p-ignore="true" value="${escapeHtml(data.name)}">
       </label>
       <fieldset>
-        <legend>Allowed currencies <span class="muted">(${data.currencies.length ? `${data.currencies.length} selected` : "all currencies"})</span></legend>
-        <p class="muted small">Leave every box unchecked to allow all currencies.</p>
-        <input type="search" id="settings-currency-filter" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="Filter currencies…" aria-label="Filter currencies">
+        <legend>${t("ledger.allowedCurrencies")} <span class="muted">(${currencyCount})</span></legend>
+        <p class="muted small">${t("ledger.uncheckAll")}</p>
+        <input type="search" id="settings-currency-filter" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="${t("ledger.filterCurrencies")}" aria-label="${t("ledger.filterCurrenciesAria")}">
         <div id="settings-currencies" class="check-list"></div>
       </fieldset>
       <fieldset>
-        <legend>Password protection <span class="muted">(${data.has_password ? "on" : "off"})</span></legend>
-        <label>Set or change password
-          <input type="text" class="secret-input" name="ledger_secret_new" minlength="4" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="Leave blank to keep current">
+        <legend>${t("ledger.passwordProtection")} <span class="muted">(${t(data.has_password ? "ledger.on" : "ledger.off")})</span></legend>
+        <label>${t("ledger.setPassword")}
+          <input type="text" class="secret-input" name="ledger_secret_new" minlength="4" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" placeholder="${t("ledger.leaveBlankKeep")}">
         </label>
         <label style="display:flex;align-items:center;gap:.5rem;color:var(--ink)">
           <input type="checkbox" name="remove_password" ${data.has_password ? "" : "disabled"}>
-          Remove password protection
+          ${t("ledger.removePassword")}
         </label>
       </fieldset>
-      <button class="btn primary" type="submit">Save settings</button>
+      <button class="btn primary" type="submit">${t("ledger.saveSettings")}</button>
     </form>
     <div class="note-box danger-zone">
-      <h3>Delete ledger</h3>
-      <p class="muted small">Permanently delete this ledger, its people, and all transactions. This cannot be undone.</p>
-      <button class="btn danger" id="delete-ledger" type="button">Delete ledger</button>
+      <h3>${t("ledger.deleteLedger")}</h3>
+      <p class="muted small">${t("ledger.deleteWarning")}</p>
+      <button class="btn danger" id="delete-ledger" type="button">${t("ledger.deleteLedger")}</button>
     </div>
   </section>`;
 }
@@ -392,23 +396,23 @@ function renderLedgerView(root, data, currencyList, activeTab) {
 
   const tabsHtml = TABS.map(
     (tab) =>
-      `<button class="tab ${tab.key === activeTab ? "active" : ""}" type="button" data-tab="${tab.key}">${tab.label}</button>`
+      `<button class="tab ${tab.key === activeTab ? "active" : ""}" type="button" data-tab="${tab.key}">${t(tab.labelKey)}</button>`
   ).join("");
 
   root.innerHTML = `
     <div class="notebook-page">
       <header class="notebook-header">
         <div class="topline">
-          <a class="back" href="#/">← All ledgers</a>
+          <a class="back" href="#/">← ${t("common.ledgersBack")}</a>
           <div class="header-actions">
-            <button class="btn small primary" id="share-ledger" type="button">Share link</button>
-            ${data.has_password ? `<button class="btn small" id="lock-ledger" type="button">Lock</button>` : ""}
+            <button class="btn small primary" id="share-ledger" type="button">${t("ledger.share")}</button>
+            ${data.has_password ? `<button class="btn small" id="lock-ledger" type="button">${t("ledger.lock")}</button>` : ""}
           </div>
         </div>
         <h1 class="hand-title">${escapeHtml(data.name)}</h1>
         <div class="ledger-id">
-          Ledger id: <code>${escapeHtml(data.id)}</code>
-          <button class="link-btn" id="copy-id" type="button">copy</button>
+          ${t("ledger.ledgerId")} <code>${escapeHtml(data.id)}</code>
+          <button class="link-btn" id="copy-id" type="button">${t("ledger.copy")}</button>
         </div>
         <nav class="tabs" aria-label="Ledger sections">${tabsHtml}</nav>
       </header>
@@ -445,9 +449,9 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
   document.getElementById("copy-id").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(data.id);
-      toast("Ledger id copied");
+      toast(t("ledger.copied"));
     } catch {
-      toast("Could not copy — select the id manually", "error");
+      toast(t("ledger.copyFailed"), "error");
     }
   });
 
@@ -469,11 +473,11 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
 
   document.getElementById("add-expense-fab").addEventListener("click", () => {
     if (data.people.length === 0) {
-      toast("Add someone on the People tab first", "error");
+      toast(t("ledger.addPeopleFirst"), "error");
       return;
     }
     openExpenseModal(data, effectiveCurrencies, async () => {
-      toast("Expense added");
+      toast(t("ledger.expenseAdded"));
       await refresh();
     });
   });
@@ -488,7 +492,7 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
         data,
         effectiveCurrencies,
         async () => {
-          toast("Expense updated");
+          toast(t("ledger.expenseUpdated"));
           await refresh();
         },
         tx
@@ -506,7 +510,7 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
     button.addEventListener("click", async () => {
       const personId = button.dataset.deletePerson;
       const name = button.dataset.personName;
-      if (!confirm(`Remove ${name}?`)) return;
+      if (!confirm(t("ledger.confirmRemovePerson", { name }))) return;
       button.disabled = true;
       try {
         await api.deletePerson(id, personId);
@@ -552,7 +556,7 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
         });
       });
       if (members.length < 2) {
-        toast("Select at least two people for a joint user", "error");
+        toast(t("ledger.jointMin"), "error");
         return;
       }
       const button = addJointForm.querySelector("button[type=submit]");
@@ -578,13 +582,13 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
       const button = convertForm.querySelector("button[type=submit]");
       const originalText = button.textContent;
       button.disabled = true;
-      button.textContent = "Fetching rates…";
+      button.textContent = t("ledger.fetchingRates");
       try {
         await api.addConversion(id, {
           to_currency: convertForm.elements["to_currency"].value,
           description: convertForm.elements["description"].value,
         });
-        toast("Balances converted");
+        toast(t("ledger.balancesConverted"));
         await refresh();
       } catch (err) {
         toast(err.message, "error");
@@ -602,7 +606,7 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
       const newPassword = configForm.elements["ledger_secret_new"].value;
       const removePassword = configForm.elements["remove_password"].checked;
       if (newPassword && removePassword) {
-        toast("Choose either a new password or remove protection, not both", "error");
+        toast(t("ledger.passwordOrRemove"), "error");
         return;
       }
       const body = {
@@ -616,7 +620,7 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
       button.disabled = true;
       try {
         await api.updateConfig(id, body);
-        toast(currencies.length ? "Settings saved" : "Settings saved — all currencies allowed");
+        toast(t(currencies.length ? "ledger.settingsSaved" : "ledger.settingsSavedAll"));
         await refresh();
       } catch (err) {
         toast(err.message, "error");
@@ -628,13 +632,13 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
   const deleteLedgerButton = document.getElementById("delete-ledger");
   if (deleteLedgerButton) {
     deleteLedgerButton.addEventListener("click", async () => {
-      if (!confirm(`Delete "${data.name}" and all of its transactions? This cannot be undone.`)) {
+      if (!confirm(t("ledger.confirmDelete", { name: data.name }))) {
         return;
       }
       deleteLedgerButton.disabled = true;
       try {
         await api.deleteLedger(id);
-        toast("Ledger deleted");
+        toast(t("ledger.deleted"));
         location.hash = "#/";
       } catch (err) {
         toast(err.message, "error");
@@ -647,8 +651,8 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
 async function shareLedger(data) {
   const url = `${location.origin}${location.pathname}#/l/${encodeURIComponent(data.id)}`;
   const shareData = {
-    title: `Treewise — ${data.name}`,
-    text: `Open my Treewise ledger "${data.name}"`,
+    title: t("ledger.sharedTitle", { name: data.name }),
+    text: t("ledger.shareText", { name: data.name }),
     url,
   };
 
@@ -663,9 +667,9 @@ async function shareLedger(data) {
 
   try {
     await navigator.clipboard.writeText(url);
-    toast("Ledger link copied");
+    toast(t("ledger.linkCopied"));
   } catch {
-    window.prompt("Copy this ledger link:", url);
+    window.prompt(t("ledger.copyPrompt"), url);
   }
 }
 
@@ -675,8 +679,8 @@ function openExpenseModal(data, effectiveCurrencies, onSaved, tx = null) {
     <div class="modal-overlay" id="expense-modal-overlay">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title">
         <div class="modal-header">
-          <h2 id="expense-modal-title">${tx ? "Edit expense" : "Add expense"}</h2>
-          <button class="modal-close" id="expense-modal-close" type="button" aria-label="Close">×</button>
+          <h2 id="expense-modal-title">${t(tx ? "ledger.editExpense" : "ledger.addExpense")}</h2>
+          <button class="modal-close" id="expense-modal-close" type="button" aria-label="${t("common.close")}">×</button>
         </div>
         ${expenseFormHtml(data, effectiveCurrencies, tx)}
       </div>
@@ -721,7 +725,7 @@ function wireExpenseForm(form, ledgerId, tx, onSaved) {
       });
     });
     if (shares.length === 0) {
-      toast("Select at least one person to split between", "error");
+      toast(t("ledger.splitMin"), "error");
       return;
     }
 

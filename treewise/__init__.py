@@ -15,6 +15,7 @@ from .auth_routes import auth_api_bp
 from .errors import AppError
 from .routes import api_bp
 from .storage import Store
+from .words import load_words
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 WEB_DIR = BASE_DIR / "web"
@@ -38,23 +39,15 @@ def _load_or_create_secret(data_dir: Path) -> str:
     return secret
 
 
-def create_app(
-    data_dir: str | os.PathLike | None = None, *, currency_catalog=None
-) -> Flask:
+def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
     app = Flask(__name__, static_folder=str(WEB_DIR), static_url_path="/static")
 
     data_path = Path(data_dir or os.environ.get("TREEWISE_DATA_DIR") or BASE_DIR / "data")
     data_path.mkdir(parents=True, exist_ok=True)
 
-    store = Store(data_path)
+    store = Store(data_path, load_words())
     app.extensions["treewise_store"] = store
-
-    catalog = currency_catalog or currency.CurrencyCatalog()
-    if not catalog.loaded and not catalog.load():
-        app.logger.warning(
-            "could not fetch supported currencies from exchange rate API at startup"
-        )
-    app.extensions["treewise_currencies"] = catalog
+    app.extensions["treewise_currencies"] = currency.load_currencies()
     app.config.update(
         SECRET_KEY=_load_or_create_secret(data_path),
         SESSION_COOKIE_HTTPONLY=True,

@@ -219,6 +219,13 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertAlmostEqual(balances["Alice"], 240.0)
         self.assertAlmostEqual(balances["Bob"], -240.0)
 
+    def test_random_words_are_loaded_from_file(self):
+        from treewise.words import WORDS_FILE
+
+        words = set(WORDS_FILE.read_text(encoding="utf-8").splitlines())
+        ledger = self.create_ledger()
+        self.assertTrue(set(ledger["id"].split("-")).issubset(words))
+
     def test_joint_payer_splits_settlement_per_individual(self):
         ledger = self.create_ledger()
         gid = ledger["id"]
@@ -737,18 +744,27 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         res = self.client.get("/static/js/ledgers.js")
         self.assertEqual(res.status_code, 200)
+        res = self.client.get("/static/js/i18n.js")
+        self.assertEqual(res.status_code, 200)
+        res = self.client.get("/static/i18n/languages.json")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.get_json(), ["en", "es", "fr"])
+        res = self.client.get("/static/i18n/en.json")
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertEqual(data["flag"], "🇬🇧")
+        self.assertIn("messages", data)
         res = self.client.get("/admin")
         self.assertEqual(res.status_code, 302)
 
-    def test_supported_currencies_are_fetched_once_at_startup(self):
+    def test_currencies_are_loaded_from_file_at_startup(self):
         res = self.client.get("/api/currencies")
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(
-            res.get_json(),
-            ["EUR", "GBP", "JPY", "USD"],
-        )
-        self.client.get("/api/currencies")
-        self.assertEqual(self.mock_fetch_rates.call_count, 1)
+        codes = res.get_json()
+        self.assertEqual(codes[:4], ["ARS", "EUR", "GBP", "USD"])
+        self.assertIn("JPY", codes)
+        self.assertEqual(len(codes), len(set(codes)))
+        self.mock_fetch_rates.assert_not_called()
 
     def test_pwa_manifest_service_worker_and_icons(self):
         res = self.client.get("/manifest.json")

@@ -87,8 +87,9 @@ for offline opening; API calls always go straight to the network.
 - Expenses with payer, participants, and optional per-person share weights.
   Tap an existing expense to edit it; settlement updates automatically.
 - Per-ledger allowed currency list configured in Settings; leaving it empty allows every currency (new ledgers start this way).
-- Currency list pulled once from the free `open.er-api.com` API at startup; conversion events use live rates from the same service.
+- Currency list loaded from `currencies.txt` at startup; conversion events use live rates from the free `open.er-api.com` service.
 - Per-currency individual balances and suggested settlement transfers.
+- UI translations in English, Spanish, and French toggled from the flag button; each language lives in `web/i18n/<code>.json` with its own flag emoji.
 
 ## Tests
 

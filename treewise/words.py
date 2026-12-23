@@ -1,40 +1,14 @@
-"""Word list used to make friendly 5-word ledger IDs."""
+"""Random word list used to make friendly 5-word ledger IDs."""
 
-WORDS = [
-    "acorn", "alder", "amber", "anchor", "apple", "april", "arrow", "ash",
-    "aspen", "atlas", "aurora", "autumn", "badger", "bamboo", "basil", "beach",
-    "beacon", "bear", "beaver", "berry", "birch", "bison", "blade", "blossom",
-    "blue", "brook", "breeze", "brick", "bridge", "bright", "bramble", "buckle",
-    "butter", "cactus", "camel", "canal", "candle", "canoe", "canyon", "cardinal",
-    "castle", "cedar", "chalk", "cherry", "chestnut", "cinder", "cinnamon", "circle",
-    "citrus", "clay", "cliff", "clover", "cloud", "cobalt", "cocoa", "comet",
-    "copper", "coral", "cotton", "cougar", "cove", "crane", "creek", "crescent",
-    "crimson", "crystal", "cypress", "daisy", "dancer", "dawn", "deer", "delta",
-    "denim", "desert", "dewdrop", "dolphin", "dragon", "drift", "dune", "eagle",
-    "earth", "echo", "eclipse", "elder", "ember", "emerald", "fern", "field",
-    "finch", "fir", "flame", "flint", "flora", "flower", "forest", "fossil",
-    "fox", "frost", "galaxy", "garden", "garland", "gecko", "geyser", "ginger",
-    "glacier", "glade", "glass", "glow", "gold", "goose", "granite", "grape",
-    "grass", "grove", "gull", "harbor", "hazel", "heather", "heron", "hill",
-    "hollow", "honey", "horizon", "humming", "ice", "indigo", "iris", "island",
-    "ivory", "jade", "jaguar", "jasper", "jay", "juniper", "kelp", "kestrel",
-    "kingfisher", "kiwi", "koala", "lagoon", "lake", "larch", "laurel", "lava",
-    "leaf", "lemon", "lilac", "lily", "lime", "linden", "lion", "lobster",
-    "locket", "lotus", "lunar", "lynx", "magnet", "mango", "maple", "marble",
-    "marsh", "meadow", "melon", "meteor", "mint", "mist", "moon", "moose",
-    "moss", "mountain", "mulberry", "myrtle", "nebula", "nectar", "needle", "nest",
-    "night", "north", "nutmeg", "oak", "oasis", "ocean", "olive", "onyx",
-    "opal", "orchid", "otter", "owl", "panda", "panther", "park", "parsley",
-    "peach", "pearl", "pebble", "pelican", "peony", "pepper", "petal", "pine",
-    "planet", "plum", "polar", "pond", "poppy", "prairie", "prism", "puffin",
-    "pumpkin", "quail", "quartz", "rain", "raven", "reef", "ridge", "river",
-    "robin", "rock", "rose", "ruby", "saffron", "sage", "salmon", "sand",
-    "sapphire", "seal", "sea", "seed", "shade", "shell", "silver", "sky",
-    "slate", "snow", "solar", "sparrow", "spice", "spirit", "spring", "spruce",
-    "star", "stone", "storm", "stream", "sumac", "summer", "sun", "swan",
-    "sweet", "sycamore", "tansy", "teak", "thistle", "thorn", "thunder", "tiger",
-    "timber", "topaz", "toucan", "trail", "tree", "trout", "tulip", "turtle",
-    "twilight", "valley", "vanilla", "velvet", "violet", "walnut", "water", "wave",
-    "weasel", "west", "whale", "wheat", "willow", "wind", "winter", "wolf",
-    "wren", "yarrow", "yellow", "yew", "zephyr", "zinnia",
-]
+from __future__ import annotations
+
+from pathlib import Path
+
+WORDS_FILE = Path(__file__).resolve().parent.parent / "random-words.txt"
+
+
+def load_words(path: Path = WORDS_FILE) -> list[str]:
+    words = [line.strip().lower() for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if len(words) < 5:
+        raise ValueError("random-words.txt needs at least 5 words")
+    return words

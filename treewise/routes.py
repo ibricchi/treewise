@@ -79,8 +79,7 @@ def health():
 
 @api_bp.get("/currencies")
 def currencies():
-    catalog = current_app.extensions["treewise_currencies"]
-    return jsonify(catalog.currencies())
+    return jsonify(current_app.extensions["treewise_currencies"])
 
 
 

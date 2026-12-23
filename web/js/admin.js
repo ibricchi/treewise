@@ -1,6 +1,7 @@
 import { api } from "./api.js";
 import { escapeHtml, toast } from "./ui.js";
 import { ledgerListHtml, wireLedgerListActions } from "./ledgers.js";
+import { t } from "./i18n.js";
 
 function openModal(innerHtml, wire) {
   const modalRoot = document.getElementById("modal-root");
@@ -30,24 +31,24 @@ function userModal(user, onSaved) {
   openModal(
     `
       <div class="modal-header">
-        <h2>${editing ? "Edit user" : "Add user"}</h2>
-        <button class="modal-close" type="button" data-cancel aria-label="Close">×</button>
+        <h2>${t(editing ? "admin.editUser" : "admin.addUserTitle")}</h2>
+        <button class="modal-close" type="button" data-cancel aria-label="${t("common.close")}">×</button>
       </div>
-      <label>Username
+      <label>${t("admin.username")}
         <input type="text" name="username" required minlength="3" maxlength="60" autocomplete="off" value="${escapeHtml(user?.username || "")}" autofocus>
       </label>
-      <label>${editing ? "New password (leave blank to keep)" : "Password"}
+      <label>${t(editing ? "admin.newPasswordKeep" : "admin.password")}
         <input type="password" name="password" ${editing ? "" : "required"} minlength="6" autocomplete="new-password">
       </label>
-      <label>Role
+      <label>${t("admin.role")}
         <select name="role">
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
+          <option value="member">${t("admin.roleMember")}</option>
+          <option value="admin">${t("admin.roleAdmin")}</option>
         </select>
       </label>
       <div class="modal-actions">
-        <button class="btn" type="button" data-cancel>Cancel</button>
-        <button class="btn primary" type="button" data-save>Save</button>
+        <button class="btn" type="button" data-cancel>${t("common.cancel")}</button>
+        <button class="btn primary" type="button" data-save>${t("common.save")}</button>
       </div>`,
     (modalRoot, close) => {
       const usernameInput = modalRoot.querySelector('input[name="username"]');
@@ -62,11 +63,9 @@ function userModal(user, onSaved) {
         const username = usernameInput.value.trim();
         const password = passwordInput.value;
         const role = roleSelect.value;
-        if (!username) return toast("Username required", "error");
-        if (!editing && !password) return toast("Password required", "error");
-        if (password && password.length < 6) {
-          return toast("Password must be at least 6 characters", "error");
-        }
+        if (!username) return toast(t("admin.usernameRequired"), "error");
+        if (!editing && !password) return toast(t("admin.passwordRequired"), "error");
+        if (password && password.length < 6) return toast(t("admin.passwordMin"), "error");
         const button = modalRoot.querySelector("[data-save]");
         button.disabled = true;
         try {
@@ -77,7 +76,7 @@ function userModal(user, onSaved) {
           } else {
             await api.createUser({ username, password, role });
           }
-          toast("Saved");
+          toast(t("admin.saved"));
           close();
           await onSaved();
         } catch (err) {
@@ -90,7 +89,7 @@ function userModal(user, onSaved) {
 }
 
 export async function renderAdmin(root, state) {
-  root.innerHTML = `<div class="loading">Loading admin…</div>`;
+  root.innerHTML = `<div class="loading">${t("common.loadingAdmin")}</div>`;
 
   let users;
   let ledgers;
@@ -104,8 +103,8 @@ export async function renderAdmin(root, state) {
     }
     root.innerHTML = `
       <section class="centered-card paper-card">
-        <p><a class="back" href="#/">← Home</a></p>
-        <h1 class="hand-title">Admin</h1>
+        <p><a class="back" href="#/">← ${t("common.home")}</a></p>
+        <h1 class="hand-title">${t("admin.title")}</h1>
         <div class="error-box">${escapeHtml(err.message)}</div>
       </section>`;
     return;
@@ -115,48 +114,53 @@ export async function renderAdmin(root, state) {
     .map(
       (user) => `<tr>
         <td><strong>${escapeHtml(user.username)}</strong></td>
-        <td>${user.role === "admin" ? "Admin" : "Member"}</td>
+        <td>${t(`role.${user.role}`)}</td>
         <td class="admin-actions-cell">
           <div class="admin-actions">
-            <button class="btn small" type="button" data-edit-user="${escapeHtml(user.id)}">Edit</button>
+            <button class="btn small" type="button" data-edit-user="${escapeHtml(user.id)}">${t("admin.edit")}</button>
             <button class="btn small danger" type="button" data-del-user="${escapeHtml(user.id)}" ${
               user.id === state.user.id ? "disabled" : ""
-            }>Delete</button>
+            }>${t("ledgers.delete")}</button>
           </div>
         </td>
       </tr>`
     )
     .join("");
 
+  const countText = t(
+    ledgers.length === 1 ? "ledgers.countAllOne" : "ledgers.countAllMany",
+    { count: ledgers.length }
+  );
+
   root.innerHTML = `
     <div class="notebook-page">
       <header class="notebook-header">
         <div class="topline">
-          <a class="back" href="#/">← Home</a>
+          <a class="back" href="#/">← ${t("common.home")}</a>
           <div class="header-actions">
-            <button class="btn small" id="admin-refresh" type="button">Refresh</button>
+            <button class="btn small" id="admin-refresh" type="button">${t("common.refresh")}</button>
           </div>
         </div>
-        <h1 class="hand-title">Admin</h1>
-        <p class="muted">Signed in as <strong>${escapeHtml(state.user.username)}</strong></p>
+        <h1 class="hand-title">${t("admin.title")}</h1>
+        <p class="muted">${t("admin.signedIn", { username: `<strong>${escapeHtml(state.user.username)}</strong>` })}</p>
       </header>
 
       <section class="sheet-section">
         <div class="section-head">
-          <h2>Users</h2>
-          <button class="btn small primary" id="add-user" type="button">+ Add user</button>
+          <h2>${t("admin.users")}</h2>
+          <button class="btn small primary" id="add-user" type="button">${t("admin.addUser")}</button>
         </div>
         <div class="admin-table-wrap">
           <table class="admin-table">
-            <thead><tr><th>Username</th><th>Role</th><th></th></tr></thead>
+            <thead><tr><th>${t("admin.username")}</th><th>${t("admin.role")}</th><th></th></tr></thead>
             <tbody>${usersHtml}</tbody>
           </table>
         </div>
       </section>
 
       <section class="sheet-section">
-        <h2>All ledgers</h2>
-        <p class="muted">${ledgers.length} ledger${ledgers.length === 1 ? "" : "s"} across all users.</p>
+        <h2>${t("common.ledgersBack")}</h2>
+        <p class="muted">${countText}</p>
         ${ledgerListHtml(ledgers)}
       </section>
     </div>`;
@@ -177,11 +181,11 @@ export async function renderAdmin(root, state) {
   root.querySelectorAll("[data-del-user]").forEach((button) => {
     button.addEventListener("click", async () => {
       const user = users.find((item) => item.id === button.dataset.delUser);
-      if (!user || !confirm(`Delete user ${user.username}?`)) return;
+      if (!user || !confirm(t("admin.confirmDelete", { username: user.username }))) return;
       button.disabled = true;
       try {
         await api.deleteUser(user.id);
-        toast("User deleted");
+        toast(t("admin.userDeleted"));
         await refresh();
       } catch (err) {
         if (err.status === 401) return state.handleUnauthorized?.();

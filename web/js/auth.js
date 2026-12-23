@@ -1,21 +1,22 @@
 import { api } from "./api.js";
 import { toast } from "./ui.js";
+import { t } from "./i18n.js";
 
 export function renderLogin(root, onSuccess) {
   root.innerHTML = `
     <section class="centered-card paper-card">
-      <p><a class="back" href="#/">← Main app</a></p>
-      <h1 class="hand-title">Log in</h1>
+      <p><a class="back" href="#/">← ${t("common.mainApp")}</a></p>
+      <h1 class="hand-title">${t("auth.loginTitle")}</h1>
       <form id="login-form" autocomplete="off">
-        <label>Username
+        <label>${t("auth.username")}
           <input type="text" name="username" required autocomplete="username" autofocus>
         </label>
-        <label>Password
+        <label>${t("auth.password")}
           <input type="password" name="password" required autocomplete="current-password">
         </label>
-        <button class="btn primary" type="submit">Log in</button>
+        <button class="btn primary" type="submit">${t("auth.loginTitle")}</button>
       </form>
-      <p class="muted small">No account? Ask your site admin to create one.</p>
+      <p class="muted small">${t("auth.noAccount")}</p>
     </section>`;
 
   const form = root.querySelector("#login-form");
@@ -39,20 +40,20 @@ export function renderLogin(root, onSuccess) {
 export function renderSetup(root, onSuccess) {
   root.innerHTML = `
     <section class="centered-card paper-card">
-      <p><a class="back" href="#/">← Main app</a></p>
-      <h1 class="hand-title">Set up admin</h1>
-      <p class="muted">Create the first admin account for this Treewise instance. This is only available once.</p>
+      <p><a class="back" href="#/">← ${t("common.mainApp")}</a></p>
+      <h1 class="hand-title">${t("auth.setupTitle")}</h1>
+      <p class="muted">${t("auth.setupDescription")}</p>
       <form id="setup-form" autocomplete="off">
-        <label>Admin username
+        <label>${t("auth.adminUsername")}
           <input type="text" name="username" required minlength="3" maxlength="60" autocomplete="username" autofocus>
         </label>
-        <label>Password
+        <label>${t("auth.password")}
           <input type="password" name="password" required minlength="6" autocomplete="new-password">
         </label>
-        <label>Confirm password
+        <label>${t("auth.confirmPassword")}
           <input type="password" name="confirm" required minlength="6" autocomplete="new-password">
         </label>
-        <button class="btn primary" type="submit">Create admin account</button>
+        <button class="btn primary" type="submit">${t("auth.createAdmin")}</button>
       </form>
     </section>`;
 
@@ -64,15 +65,15 @@ export function renderSetup(root, onSuccess) {
     const confirm = form.elements["confirm"].value;
 
     if (!username) {
-      toast("Choose an admin username", "error");
+      toast(t("auth.chooseUsername"), "error");
       return;
     }
     if (password.length < 6) {
-      toast("Password must be at least 6 characters", "error");
+      toast(t("auth.passwordMin"), "error");
       return;
     }
     if (password !== confirm) {
-      toast("Passwords do not match", "error");
+      toast(t("auth.passwordMismatch"), "error");
       return;
     }
 
@@ -80,7 +81,7 @@ export function renderSetup(root, onSuccess) {
     button.disabled = true;
     try {
       await api.setup({ username, password });
-      toast("Admin account created");
+      toast(t("auth.adminCreated"));
       await onSuccess();
     } catch (err) {
       toast(err.message, "error");

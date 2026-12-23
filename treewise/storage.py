@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .errors import NotFound, StorageError
-from .words import WORDS
 
 FORMAT_VERSION = 1
 
@@ -38,10 +37,11 @@ def write_json(path: Path, data, *, mode: int | None = None) -> None:
 
 
 class Store:
-    def __init__(self, data_dir: Path):
+    def __init__(self, data_dir: Path, words: list[str]):
         self.data_dir = Path(data_dir)
         self.ledgers_dir = self.data_dir / "ledgers"
         self.ledgers_dir.mkdir(parents=True, exist_ok=True)
+        self.words = words
         self.lock = threading.RLock()
 
     def ledger_configs(self) -> list[tuple[Path, dict]]:
@@ -63,7 +63,7 @@ class Store:
         existing = {str(config["id"]) for _, config in self.ledger_configs()}
         rng = secrets.SystemRandom()
         for _ in range(100):
-            slug = "-".join(rng.sample(WORDS, 5))
+            slug = "-".join(rng.sample(self.words, 5))
             if slug not in existing:
                 return slug
         raise StorageError("could not generate a unique ledger id")

@@ -22,7 +22,7 @@ RUN apt-get update \
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY --chown=treewise:treewise app.py ./
+COPY --chown=treewise:treewise app.py currencies.txt random-words.txt ./
 COPY --chown=treewise:treewise treewise ./treewise
 COPY --chown=treewise:treewise web ./web
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
