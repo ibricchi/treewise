@@ -1,5 +1,6 @@
 import { api } from "./api.js";
 import { t } from "./i18n.js";
+import { rememberLedger } from "./recent.js";
 import {
   escapeHtml,
   formatMoney,
@@ -30,6 +31,7 @@ export async function renderLedger(root, ledgerId, activeTab = "settlements") {
     return;
   }
 
+  rememberLedger(data);
   if (data.locked) {
     renderUnlock(root, data);
     return;

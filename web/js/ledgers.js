@@ -2,18 +2,31 @@ import { api } from "./api.js";
 import { escapeHtml, formatTime, toast } from "./ui.js";
 import { t } from "./i18n.js";
 
-export function ledgerListHtml(ledgers) {
+export function ledgerListHtml(ledgers, { recent = false } = {}) {
   if (ledgers.length === 0) return `<p class="muted">${t("ledgers.none")}</p>`;
   return `<ul class="admin-ledgers">${ledgers
     .map((ledger) => {
-      const people = ledger.people.length
+      const people = ledger.people?.length
         ? ledger.people
             .map((name) => `<span class="badge">${escapeHtml(name)}</span>`)
             .join(" ")
-        : `<span class="muted small">${t("ledgers.noPeople")}</span>`;
-      const currencies = ledger.currencies.length
+        : ledger.people
+          ? `<span class="muted small">${t("ledgers.noPeople")}</span>`
+          : "";
+      const currencies = ledger.currencies?.length
         ? ledger.currencies.join(", ")
-        : t("common.allCurrencies");
+        : ledger.currencies
+          ? t("common.allCurrencies")
+          : null;
+      const meta = [`id: <code>${escapeHtml(ledger.id)}</code>`];
+      if (ledger.created_at) {
+        meta.push(`${t("ledgers.created")} ${escapeHtml(formatTime(ledger.created_at))}`);
+      }
+      if (currencies) meta.push(`${t("ledgers.currencies")}: ${escapeHtml(currencies)}`);
+      const actions = recent
+        ? `<button class="btn small recent-remove" type="button" data-remove-recent="${escapeHtml(ledger.id)}" title="${t("landing.removeRecent")}" aria-label="${t("landing.removeRecent")}">×</button>`
+        : `<button class="btn small" type="button" data-clear-password="${escapeHtml(ledger.id)}" ${ledger.locked ? "" : "disabled"}>${t("ledgers.clearPassword")}</button>
+           <button class="btn small danger" type="button" data-delete-ledger="${escapeHtml(ledger.id)}">${t("ledgers.delete")}</button>`;
       return `<li class="admin-ledger ledger-row">
         <div class="ledger-main">
           <div class="tx-head">
@@ -22,19 +35,10 @@ export function ledgerListHtml(ledgers) {
             </a>
             ${ledger.locked ? `<span class="small muted">${t("ledgers.passwordProtected")}</span>` : ""}
           </div>
-          <div class="small muted">
-            id: <code>${escapeHtml(ledger.id)}</code> ·
-            ${t("ledgers.created")} ${escapeHtml(formatTime(ledger.created_at))} ·
-            ${t("ledgers.currencies")}: ${escapeHtml(currencies)}
-          </div>
-          <div class="admin-people">
-            <span class="muted small">${t("ledger.people")}</span> ${people}
-          </div>
+          <div class="small muted">${meta.join(" · ")}</div>
+          ${people ? `<div class="admin-people"><span class="muted small">${t("ledger.people")}</span> ${people}</div>` : ""}
         </div>
-        <div class="ledger-actions">
-          <button class="btn small" type="button" data-clear-password="${escapeHtml(ledger.id)}" ${ledger.locked ? "" : "disabled"}>${t("ledgers.clearPassword")}</button>
-          <button class="btn small danger" type="button" data-delete-ledger="${escapeHtml(ledger.id)}">${t("ledgers.delete")}</button>
-        </div>
+        <div class="ledger-actions">${actions}</div>
       </li>`;
     })
     .join("")}</ul>`;

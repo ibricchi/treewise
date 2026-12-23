@@ -1102,3 +1102,13 @@ textarea {
   white-space: pre-wrap;
   margin-top: 0.15rem;
 }
+
+.landing-recent {
+  margin-top: 1.25rem;
+}
+.recent-remove {
+  min-width: 44px;
+  padding: 0 0.65rem;
+  font-size: 1.15rem;
+  line-height: 1;
+}

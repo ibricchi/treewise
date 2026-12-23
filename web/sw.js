@@ -1,6 +1,6 @@
 // Network-first service worker: always try the network so updates are picked
 // up immediately; fall back to the cache when offline.
-const CACHE = "treewise-v4";
+const CACHE = "treewise-v5";
 const SHELL = [
   "/",
   "/manifest.json",
@@ -16,6 +16,7 @@ const SHELL = [
   "/static/js/ui.js",
   "/static/js/landing.js",
   "/static/js/ledger.js",
+  "/static/js/recent.js",
   "/static/js/auth.js",
   "/static/js/settings.js",
   "/static/js/ledgers.js",

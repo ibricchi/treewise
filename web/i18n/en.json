@@ -196,6 +196,8 @@
     "ledger.dateOptional": "Date (optional)",
     "ledger.notesOptional": "Notes (optional)",
     "ledger.tabSettlements": "Settlements",
-    "ledger.tabExpenses": "Expenses"
+    "ledger.tabExpenses": "Expenses",
+    "landing.recent": "Recently accessed",
+    "landing.removeRecent": "Remove from recently accessed"
   }
 }

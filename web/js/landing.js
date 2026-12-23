@@ -1,6 +1,8 @@
 import { api } from "./api.js";
 import { toast } from "./ui.js";
 import { t } from "./i18n.js";
+import { ledgerListHtml } from "./ledgers.js";
+import { getRecentLedgers, forgetLedger } from "./recent.js";
 
 export function renderLanding(root, state) {
   const createCard = state.user
@@ -21,6 +23,14 @@ export function renderLanding(root, state) {
         <a class="btn primary" href="#/login">${t("nav.login")}</a>
       </div>`;
 
+  const recent = getRecentLedgers();
+  const recentHtml = recent.length
+    ? `<section class="paper-card landing-recent">
+        <h2>${t("landing.recent")}</h2>
+        ${ledgerListHtml(recent, { recent: true })}
+      </section>`
+    : "";
+
   root.innerHTML = `
     <section class="landing">
       <div class="landing-title">
@@ -40,6 +50,7 @@ export function renderLanding(root, state) {
           <button class="btn" type="submit">${t("landing.openLedger")}</button>
         </form>
       </div>
+      ${recentHtml}
     </section>
   `;
 
@@ -67,6 +78,13 @@ export function renderLanding(root, state) {
       }
     });
   }
+
+  root.querySelectorAll("[data-remove-recent]").forEach((button) => {
+    button.addEventListener("click", () => {
+      forgetLedger(button.dataset.removeRecent);
+      renderLanding(root, state);
+    });
+  });
 
   root.querySelector("#open-ledger-form").addEventListener("submit", (event) => {
     event.preventDefault();

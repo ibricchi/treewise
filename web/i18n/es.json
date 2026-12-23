@@ -196,6 +196,8 @@
     "ledger.dateOptional": "Fecha (opcional)",
     "ledger.notesOptional": "Notas (opcionales)",
     "ledger.tabSettlements": "Liquidaciones",
-    "ledger.tabExpenses": "Gastos"
+    "ledger.tabExpenses": "Gastos",
+    "landing.recent": "Accedidos recientemente",
+    "landing.removeRecent": "Quitar de accedidos recientemente"
   }
 }

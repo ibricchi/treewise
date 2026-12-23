@@ -196,6 +196,8 @@
     "ledger.dateOptional": "Date (facultatif)",
     "ledger.notesOptional": "Notes (facultatif)",
     "ledger.tabSettlements": "Règlements",
-    "ledger.tabExpenses": "Dépenses"
+    "ledger.tabExpenses": "Dépenses",
+    "landing.recent": "Consultés récemment",
+    "landing.removeRecent": "Retirer des carnets récents"
   }
 }
