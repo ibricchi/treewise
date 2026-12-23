@@ -200,6 +200,12 @@
     "landing.recent": "Consultés récemment",
     "landing.removeRecent": "Retirer des carnets récents",
     "theme.switch": "Changer de thème",
-    "nav.menu": "Menu"
+    "nav.menu": "Menu",
+    "ledger.advanced": "Avancé",
+    "ledger.sourceCurrencies": "Devises sources",
+    "ledger.sourceCurrenciesHint": "Laissez décoché pour utiliser toutes les devises sources.",
+    "ledger.fromPeople": "Personnes sources",
+    "ledger.toPeople": "Personnes cibles",
+    "ledger.peopleScopeHint": "Seuls les soldes des personnes sélectionnées sont convertis. Laissez décoché pour tout le monde."
   }
 }

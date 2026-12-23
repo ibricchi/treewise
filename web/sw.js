@@ -1,6 +1,6 @@
 // Network-first service worker: always try the network so updates are picked
 // up immediately; fall back to the cache when offline.
-const CACHE = "treewise-v10";
+const CACHE = "treewise-v11";
 const SHELL = [
   "/",
   "/manifest.json",
@@ -22,11 +22,11 @@ const SHELL = [
   "/static/js/settings.js",
   "/static/js/ledgers.js",
   "/static/js/admin.js",
-  "/icons/icon.svg",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/icon-maskable-192.png",
-  "/icons/icon-maskable-512.png",
+  "/icons/icon-tree.svg",
+  "/icons/icon-tree-192.png",
+  "/icons/icon-tree-512.png",
+  "/icons/icon-tree-maskable-192.png",
+  "/icons/icon-tree-maskable-512.png",
 ];
 
 self.addEventListener("install", (event) => {

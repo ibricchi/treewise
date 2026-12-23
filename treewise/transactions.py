@@ -204,6 +204,46 @@ def _seen_currencies(transactions_list: list[dict]) -> list[str]:
     return sorted(codes)
 
 
+def _conversion_people(config: dict, raw) -> list[str]:
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise InvalidInput("people must be a list")
+    valid = {
+        person["id"]
+        for person in config.get("people", [])
+        if person.get("kind") == "person"
+    }
+    people: list[str] = []
+    for person_id in raw:
+        if not isinstance(person_id, str) or person_id not in valid:
+            raise InvalidInput("choose valid people")
+        if person_id not in people:
+            people.append(person_id)
+    return people
+
+
+def _conversion_currencies(data: dict, seen: list[str], target: str) -> list[str]:
+    raw = data.get("from_currencies")
+    if raw is None:
+        return seen
+    if not isinstance(raw, list):
+        raise InvalidInput("source currencies must be a list")
+    requested: list[str] = []
+    for value in raw:
+        if not isinstance(value, str):
+            raise InvalidInput("currency codes must be strings")
+        code = value.strip().upper()
+        if code and code != target and code not in requested:
+            requested.append(code)
+    if not requested:
+        return seen
+    unknown = [code for code in requested if code not in seen]
+    if unknown:
+        raise InvalidInput("source currency is not present before this conversion")
+    return [code for code in seen if code in requested]
+
+
 def add_conversion(store: Store, ledger_id: str, data: dict) -> dict:
     to_currency = str(data.get("to_currency", "")).strip().upper()
 
@@ -219,11 +259,13 @@ def add_conversion(store: Store, ledger_id: str, data: dict) -> dict:
         path, config = store.find_ledger(ledger_id)
         allowed = list(config.get("currencies", []))
         existing_transactions = store.read_transactions(path)
+        people = _conversion_people(config, data.get("people"))
 
     _validate_allowed_currency(to_currency, allowed)
-    rate_currencies = [
+    seen = [
         code for code in _seen_currencies(existing_transactions) if code != to_currency
     ]
+    rate_currencies = _conversion_currencies(data, seen, to_currency)
     rates = currency.conversion_rates(rate_currencies, to_currency)
 
     with store.lock:
@@ -236,6 +278,7 @@ def add_conversion(store: Store, ledger_id: str, data: dict) -> dict:
             "description": description,
             "to_currency": to_currency,
             "rates": rates,
+            "people": people,
             "date": _optional_date(data.get("date")),
             "notes": _optional_notes(data.get("notes")),
         }

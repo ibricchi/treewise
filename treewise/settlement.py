@@ -60,8 +60,11 @@ def compute_settlement(config: dict, transactions: list[dict]) -> dict:
 
         elif tx_type == "conversion":
             target = tx["to_currency"]
-            rates = tx.get("rates", {})
-            for currency_balances in balances.values():
+            rates = tx["rates"]
+            scope = set(tx["people"]) if tx["people"] else None
+            for person_id, currency_balances in balances.items():
+                if scope is not None and person_id not in scope:
+                    continue
                 for currency in list(currency_balances):
                     if currency == target:
                         continue

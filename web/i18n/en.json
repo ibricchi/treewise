@@ -200,6 +200,12 @@
     "landing.recent": "Recently accessed",
     "landing.removeRecent": "Remove from recently accessed",
     "theme.switch": "Change theme",
-    "nav.menu": "Menu"
+    "nav.menu": "Menu",
+    "ledger.advanced": "Advanced",
+    "ledger.sourceCurrencies": "Source currencies",
+    "ledger.sourceCurrenciesHint": "Leave unchecked to use all source currencies.",
+    "ledger.fromPeople": "From people",
+    "ledger.toPeople": "To people",
+    "ledger.peopleScopeHint": "Only balances of the selected people are converted. Leave unchecked for everyone."
   }
 }

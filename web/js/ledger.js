@@ -298,7 +298,7 @@ function transactionHtml(tx, nameOf) {
   }
 
   if (tx.type === "conversion") {
-    const rates = Object.entries(tx.rates || {})
+    const rates = Object.entries(tx.rates)
       .map(
         ([code, rate]) =>
           `1 ${escapeHtml(code)} = ${escapeHtml(rate)} ${escapeHtml(tx.to_currency)}`
@@ -314,6 +314,7 @@ function transactionHtml(tx, nameOf) {
         ${escapeHtml(t("ledger.convertedTo", { currency: tx.to_currency }))} ·
         ${rates}
       </div>
+      ${tx.people.length ? `<div class="muted small">${t("ledger.tabPeople")}: ${tx.people.map((personId) => escapeHtml(nameOf(personId))).join(", ")}</div>` : ""}
       ${tx.notes ? `<div class="muted small tx-notes">${escapeHtml(tx.notes)}</div>` : ""}
     </li>`;
   }
@@ -322,7 +323,7 @@ function transactionHtml(tx, nameOf) {
 }
 
 function transactionsSectionHtml(data, nameOf) {
-  const transactions = data.transactions || [];
+  const transactions = data.transactions;
   if (transactions.length === 0) {
     return `<section class="sheet-section">
       <h2>${t("ledger.expenses")}</h2>
@@ -340,6 +341,30 @@ function conversionSectionHtml(data, effectiveCurrencies) {
   const options = effectiveCurrencies
     .map((code) => `<option value="${escapeHtml(code)}">${escapeHtml(code)}</option>`)
     .join("");
+  const seenCurrencies = [];
+  for (const tx of data.transactions) {
+    const code = tx.type === "expense" ? tx.currency : tx.type === "conversion" ? tx.to_currency : null;
+    if (code && !seenCurrencies.includes(code)) seenCurrencies.push(code);
+  }
+  const people = data.people.filter((person) => person.kind === "person");
+  const peopleOptions = (attr) =>
+    people
+      .map(
+        (person) => `<label class="check-row">
+          <input type="checkbox" ${attr} value="${escapeHtml(person.id)}">
+          <span>${escapeHtml(person.name)}</span>
+        </label>`
+      )
+      .join("");
+  const currencyOptions = seenCurrencies
+    .map(
+      (code) => `<label class="check-row">
+        <input type="checkbox" data-source-currency value="${escapeHtml(code)}">
+        <span class="code">${escapeHtml(code)}</span>
+      </label>`
+    )
+    .join("");
+
   return `<section class="sheet-section">
     <h2>${t("ledger.convertBalances")}</h2>
     <p class="muted">${t("ledger.convertDescription")}</p>
@@ -358,6 +383,25 @@ function conversionSectionHtml(data, effectiveCurrencies) {
           <textarea name="notes" rows="2" maxlength="1000" placeholder="${t("ledger.notesOptional")}"></textarea>
         </label>
       </div>
+      <details class="advanced-box">
+        <summary>${t("ledger.advanced")}</summary>
+        <div class="advanced-grid">
+          <fieldset>
+            <legend>${t("ledger.sourceCurrencies")}</legend>
+            <p class="muted small">${t("ledger.sourceCurrenciesHint")}</p>
+            <div class="check-list compact">${currencyOptions}</div>
+          </fieldset>
+          <fieldset>
+            <legend>${t("ledger.fromPeople")}</legend>
+            <div class="check-list compact">${peopleOptions("data-convert-person")}</div>
+          </fieldset>
+          <fieldset>
+            <legend>${t("ledger.toPeople")}</legend>
+            <div class="check-list compact">${peopleOptions("data-convert-person")}</div>
+          </fieldset>
+        </div>
+        <p class="muted small">${t("ledger.peopleScopeHint")}</p>
+      </details>
       <button class="btn" type="submit">${t("ledger.convertBalances")}</button>
     </form>
   </section>`;
@@ -516,7 +560,7 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
 
   root.querySelectorAll("[data-edit-expense]").forEach((row) => {
     const open = () => {
-      const tx = (data.transactions || []).find(
+      const tx = data.transactions.find(
         (item) => item.id === row.dataset.editExpense
       );
       if (!tx) return;
@@ -623,11 +667,23 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
       button.disabled = true;
       button.textContent = t("ledger.fetchingRates");
       try {
+        const fromCurrencies = [
+          ...convertForm.querySelectorAll("[data-source-currency]:checked"),
+        ].map((checkbox) => checkbox.value);
+        const people = [
+          ...new Set(
+            [...convertForm.querySelectorAll("[data-convert-person]:checked")].map(
+              (checkbox) => checkbox.value
+            )
+          ),
+        ];
         await api.addConversion(id, {
           to_currency: convertForm.elements["to_currency"].value,
           description: convertForm.elements["description"].value,
           date: convertForm.elements["date"].value,
           notes: convertForm.elements["notes"].value,
+          from_currencies: fromCurrencies,
+          people,
         });
         toast(t("ledger.balancesConverted"));
         await refresh();

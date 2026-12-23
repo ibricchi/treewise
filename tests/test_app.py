@@ -630,6 +630,63 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertAlmostEqual(gbp["Alice"], 72.0)
         self.assertAlmostEqual(gbp["Bob"], -72.0)
 
+    def test_scoped_conversion_limits_people_and_source_currencies(self):
+        ledger = self.create_ledger(currencies=["USD", "GBP", "EUR"])
+        gid = ledger["id"]
+        alice = self.add_person(gid, "Alice")
+        bob = self.add_person(gid, "Bob")
+        carol = self.add_person(gid, "Carol")
+        dave = self.add_person(gid, "Dave")
+
+        def add_expense(description, amount, currency, paid_by, shares):
+            res = self.client.post(
+                f"/api/ledgers/{gid}/transactions",
+                json={
+                    "description": description,
+                    "amount": amount,
+                    "currency": currency,
+                    "paid_by": paid_by["id"],
+                    "shares": [{"person_id": shares["id"], "weight": 1}],
+                },
+            )
+            self.assertEqual(res.status_code, 201, res.get_json())
+
+        add_expense("A-B", 100, "USD", alice, bob)
+        add_expense("C-D", 60, "USD", carol, dave)
+        add_expense("A-B GBP", 50, "GBP", alice, bob)
+
+        with mock.patch(
+            "treewise.currency.conversion_rates",
+            return_value={"USD": 0.9},
+        ) as mocked_rates:
+            res = self.client.post(
+                f"/api/ledgers/{gid}/conversion",
+                json={
+                    "to_currency": "EUR",
+                    "from_currencies": ["USD"],
+                    "people": [alice["id"], bob["id"]],
+                },
+            )
+        self.assertEqual(res.status_code, 201, res.get_json())
+        mocked_rates.assert_called_once_with(["USD"], "EUR")
+        conversion = res.get_json()
+        self.assertEqual(conversion["people"], [alice["id"], bob["id"]])
+        self.assertEqual(conversion["rates"], {"USD": 0.9})
+
+        data = self.get_ledger(gid)
+        by_currency = {c["currency"]: c for c in data["settlement"]["currencies"]}
+        usd = {row["name"]: row["amount"] for row in by_currency["USD"]["balances"]}
+        eur = {row["name"]: row["amount"] for row in by_currency["EUR"]["balances"]}
+        gbp = {row["name"]: row["amount"] for row in by_currency["GBP"]["balances"]}
+        self.assertAlmostEqual(usd["Alice"], 0.0)
+        self.assertAlmostEqual(usd["Bob"], 0.0)
+        self.assertAlmostEqual(usd["Carol"], 60.0)
+        self.assertAlmostEqual(usd["Dave"], -60.0)
+        self.assertAlmostEqual(eur["Alice"], 90.0)
+        self.assertAlmostEqual(eur["Bob"], -90.0)
+        self.assertAlmostEqual(gbp["Alice"], 50.0)
+        self.assertAlmostEqual(gbp["Bob"], -50.0)
+
     def test_conversion_still_handles_currency_removed_from_allowed_list(self):
         ledger = self.create_ledger(currencies=["USD", "EUR"])
         gid = ledger["id"]
