@@ -1,0 +1,91 @@
+# Treewise
+
+A simple shared-expense splitting website where ledgers need no accounts. An
+optional site admin account exists for viewing the ledger list. Data is stored as
+plain JSON / JSON Lines files.
+
+## Run
+
+The project uses the existing virtualenv in `.env`:
+
+```bash
+.env/bin/python app.py
+```
+
+Then open `http://localhost:5000`. Environment variables:
+
+- `PORT` — port to listen on (default `5000`)
+- `HOST` — bind address (default `0.0.0.0`)
+- `TREEWISE_DATA_DIR` — data directory (default `./data`)
+
+## Docker
+
+Build and run with a persistent volume for `/data`:
+
+```bash
+docker build -t treewise .
+docker run -d --name treewise \
+  -p 8000:8000 \
+  -v treewise-data:/data \
+  --restart unless-stopped \
+  treewise
+```
+
+Open `http://localhost:8000`. On platforms like Railway, deploy the repo and
+attach a volume mounted at `/data`; `PORT` is picked up automatically.
+
+The container runs Gunicorn with one worker and four threads. Keep it to one
+worker because the JSON storage layer uses an in-process lock. The app needs
+outbound network access at startup to fetch the supported currency list, and
+for currency conversions.
+
+## Data layout
+
+Each ledger is stored in its own UUID folder under `data/ledgers/` with a
+friendly 5-word, dash-separated ID:
+
+```text
+data/
+  .secret_key
+  admin.json           optional site admin account (hashed password)
+  ledgers/
+    <uuid>/
+      config.json        ledger ID, name, allowed currencies, people, password hash
+      transactions.jsonl one expense or conversion event per line
+```
+
+Ordinary expenses go into `transactions.jsonl` as `"type": "expense"` records.
+Converting currencies fetches a live rate table and appends a
+`"type": "conversion"` record containing the rates used, so settlement always
+replays deterministically.
+
+## Admin
+
+Visit `/admin`. On first access it lets you create the single admin account
+(stored hashed in `data/admin.json`); afterwards it shows a login page and a
+read-only list of all ledgers with their people's names.
+
+## Mobile & PWA
+
+The frontend is mobile-first, uses safe-area insets for notched phones, and
+includes a web app manifest plus a network-first service worker so it can be
+installed with **Add to Home Screen** on Android/iOS. Static assets are cached
+for offline opening; API calls always go straight to the network.
+
+## Features
+
+- Landing page with **New ledger** and **Open ledger**.
+- Optional ledger password protection (signed, HttpOnly session cookie).
+- People, plus **joint users** with weighted members (for example 3:7). Joint
+  users can pay or owe in transactions, while settlement is always calculated
+  per individual.
+- Expenses with payer, participants, and optional per-person share weights.
+- Per-ledger allowed currency list configured in Settings; leaving it empty allows every currency (new ledgers start this way).
+- Currency list pulled once from the free `open.er-api.com` API at startup; conversion events use live rates from the same service.
+- Per-currency individual balances and suggested settlement transfers.
+
+## Tests
+
+```bash
+.env/bin/python -m unittest discover -s tests -v
+```
