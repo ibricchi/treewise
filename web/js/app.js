@@ -45,8 +45,6 @@ function handleUnauthorized() {
 
 function renderChrome() {
   const loggedIn = Boolean(state.user);
-  document.getElementById("tagline").textContent = t("app.tagline");
-
   const loginLink = document.getElementById("nav-login");
   loginLink.hidden = loggedIn;
   loginLink.textContent = state.setupRequired && !loggedIn ? t("nav.setup") : t("nav.login");

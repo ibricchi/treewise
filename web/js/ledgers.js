@@ -20,7 +20,7 @@ export function ledgerListHtml(ledgers) {
             <a class="admin-ledger-link" href="/#/l/${encodeURIComponent(ledger.id)}">
               <strong>${escapeHtml(ledger.name || t("ledgers.unnamed"))}</strong>
             </a>
-            <span class="small muted">${ledger.locked ? t("ledgers.passwordProtected") : t("ledgers.open")}</span>
+            ${ledger.locked ? `<span class="small muted">${t("ledgers.passwordProtected")}</span>` : ""}
           </div>
           <div class="small muted">
             id: <code>${escapeHtml(ledger.id)}</code> ·

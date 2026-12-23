@@ -2,7 +2,6 @@
   "flag": "🇫🇷",
   "name": "Français",
   "messages": {
-    "app.tagline": "dépenses partagées, notées",
     "nav.ledgers": "Mes carnets",
     "nav.settings": "Réglages",
     "nav.admin": "Admin",
@@ -74,7 +73,6 @@
     "ledgers.created": "créé",
     "ledgers.currencies": "devises",
     "ledgers.passwordProtected": "🔒 protégé par mot de passe",
-    "ledgers.open": "ouvert",
     "ledgers.unnamed": "(carnet sans nom)",
     "ledgers.clearPassword": "Retirer le mot de passe",
     "ledgers.delete": "Supprimer",

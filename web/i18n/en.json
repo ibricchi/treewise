@@ -2,7 +2,6 @@
   "flag": "🇬🇧",
   "name": "English",
   "messages": {
-    "app.tagline": "shared expenses, written down",
     "nav.ledgers": "My ledgers",
     "nav.settings": "Settings",
     "nav.admin": "Admin",
@@ -74,7 +73,6 @@
     "ledgers.created": "created",
     "ledgers.currencies": "currencies",
     "ledgers.passwordProtected": "🔒 password protected",
-    "ledgers.open": "open",
     "ledgers.unnamed": "(unnamed ledger)",
     "ledgers.clearPassword": "Clear password",
     "ledgers.delete": "Delete",

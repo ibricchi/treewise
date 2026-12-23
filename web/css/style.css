@@ -118,25 +118,6 @@ code {
   line-height: 1;
 }
 .brand-mark { font-size: 1.35rem; }
-.tagline {
-  display: none;
-  color: #6b5c3d;
-  font-size: 0.95rem;
-}
-.admin-link {
-  margin-left: auto;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 0.35rem;
-  color: var(--ink-soft);
-  font-size: 0.9rem;
-  text-decoration: none;
-}
-.admin-link:hover {
-  color: var(--pen);
-  text-decoration: underline;
-}
 
 .view {
   width: 100%;
@@ -804,7 +785,6 @@ legend {
 
 @media (min-width: 640px) {
   body { font-size: 17px; }
-  .tagline { display: inline; }
   .view {
     padding-top: 0.75rem;
     padding-right: max(1rem, var(--safe-right));

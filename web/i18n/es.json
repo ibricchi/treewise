@@ -2,7 +2,6 @@
   "flag": "🇦🇷",
   "name": "Español",
   "messages": {
-    "app.tagline": "gastos compartidos, anotados",
     "nav.ledgers": "Mis libros",
     "nav.settings": "Ajustes",
     "nav.admin": "Admin",
@@ -74,7 +73,6 @@
     "ledgers.created": "creado",
     "ledgers.currencies": "monedas",
     "ledgers.passwordProtected": "🔒 protegido con contraseña",
-    "ledgers.open": "abierto",
     "ledgers.unnamed": "(libro sin nombre)",
     "ledgers.clearPassword": "Quitar contraseña",
     "ledgers.delete": "Eliminar",
