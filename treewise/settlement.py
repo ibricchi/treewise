@@ -1,10 +1,4 @@
-"""Replay transactions into per-individual balances and settlement transfers.
-
-Joint users act like a single participant for transactions, but their share is
-distributed across their member individuals (by weight) whenever balances are
-calculated. Conversion events merge every existing currency balance into one
-currency using the rates recorded when the conversion was added.
-"""
+"""Replay transactions into per-individual balances and settlement transfers."""
 
 from __future__ import annotations
 
@@ -69,15 +63,13 @@ def compute_settlement(config: dict, transactions: list[dict]) -> dict:
                         continue
                     rate = rates.get(currency)
                     if rate is None:
-                        raise StorageError(
-                            f"conversion {tx.get('id')} has no rate for {currency}"
-                        )
+                        continue
                     currency_balances[target] = (
                         currency_balances.get(target, Decimal(0)) + value * _decimal(rate)
                     )
                     del currency_balances[currency]
 
-    # Include configured currencies first, then any legacy currencies still held.
+    # Include configured currencies first, then any other currencies still held.
     currency_codes = list(dict.fromkeys(config.get("currencies", [])))
     for currency_balances in balances.values():
         for code in sorted(currency_balances):

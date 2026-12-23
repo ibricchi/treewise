@@ -1,208 +1,195 @@
 import { api } from "./api.js";
-import { escapeHtml, formatTime, toast } from "./ui.js";
-import { registerServiceWorker } from "./pwa.js";
+import { escapeHtml, toast } from "./ui.js";
+import { ledgerListHtml, wireLedgerListActions } from "./ledgers.js";
 
-const root = document.getElementById("view");
-
-async function init() {
-  root.innerHTML = `<div class="loading">Opening admin page…</div>`;
-
-  let status;
-  try {
-    status = await api.adminStatus();
-  } catch (err) {
-    renderError(err.message);
-    return;
-  }
-
-  if (status.setup_required) {
-    renderSetup();
-    return;
-  }
-  if (!status.authenticated) {
-    renderLogin();
-    return;
-  }
-  await renderDashboard(status.username);
-}
-
-function renderError(message) {
-  root.innerHTML = `
-    <section class="centered-card paper-card">
-      <p><a class="back" href="/">← Main app</a></p>
-      <h1 class="hand-title">Something went wrong</h1>
-      <div class="error-box">${escapeHtml(message)}</div>
-    </section>`;
-}
-
-function renderSetup() {
-  root.innerHTML = `
-    <section class="centered-card paper-card">
-      <p><a class="back" href="/">← Main app</a></p>
-      <h1 class="hand-title">Set up admin</h1>
-      <p class="muted">Create the admin account for this Treewise instance. This is only available once.</p>
-      <form id="admin-setup-form">
-        <label>Admin username
-          <input type="text" name="username" required minlength="3" maxlength="60" autocomplete="username" autofocus>
-        </label>
-        <label>Password
-          <input type="password" name="password" required minlength="6" autocomplete="new-password">
-        </label>
-        <label>Confirm password
-          <input type="password" name="confirm" required minlength="6" autocomplete="new-password">
-        </label>
-        <button class="btn primary" type="submit">Create admin account</button>
-      </form>
-    </section>`;
-
-  const form = document.getElementById("admin-setup-form");
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const username = form.elements["username"].value.trim();
-    const password = form.elements["password"].value;
-    const confirm = form.elements["confirm"].value;
-
-    if (!username) {
-      toast("Choose an admin username", "error");
-      return;
-    }
-    if (password.length < 6) {
-      toast("Password must be at least 6 characters", "error");
-      return;
-    }
-    if (password !== confirm) {
-      toast("Passwords do not match", "error");
-      return;
-    }
-
-    const button = form.querySelector("button[type=submit]");
-    button.disabled = true;
-    try {
-      await api.adminSetup({ username, password });
-      toast("Admin account created");
-      await init();
-    } catch (err) {
-      toast(err.message, "error");
-      button.disabled = false;
-    }
+function openModal(innerHtml, wire) {
+  const modalRoot = document.getElementById("modal-root");
+  modalRoot.innerHTML = `
+    <div class="modal-overlay" id="admin-modal-overlay">
+      <div class="modal-card" role="dialog" aria-modal="true">${innerHtml}</div>
+    </div>`;
+  document.body.classList.add("modal-open");
+  const overlay = document.getElementById("admin-modal-overlay");
+  const close = () => {
+    modalRoot.innerHTML = "";
+    document.body.classList.remove("modal-open");
+    document.removeEventListener("keydown", onKeyDown);
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKeyDown);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) close();
   });
+  wire(modalRoot, close);
 }
 
-function renderLogin() {
-  root.innerHTML = `
-    <section class="centered-card paper-card">
-      <p><a class="back" href="/">← Main app</a></p>
-      <h1 class="hand-title">Admin login</h1>
-      <form id="admin-login-form">
-        <label>Username
-          <input type="text" name="username" required autocomplete="username" autofocus>
-        </label>
-        <label>Password
-          <input type="password" name="password" required autocomplete="current-password">
-        </label>
-        <button class="btn primary" type="submit">Log in</button>
-      </form>
-    </section>`;
+function userModal(user, onSaved) {
+  const editing = Boolean(user);
+  openModal(
+    `
+      <div class="modal-header">
+        <h2>${editing ? "Edit user" : "Add user"}</h2>
+        <button class="modal-close" type="button" data-cancel aria-label="Close">×</button>
+      </div>
+      <label>Username
+        <input type="text" name="username" required minlength="3" maxlength="60" autocomplete="off" value="${escapeHtml(user?.username || "")}" autofocus>
+      </label>
+      <label>${editing ? "New password (leave blank to keep)" : "Password"}
+        <input type="password" name="password" ${editing ? "" : "required"} minlength="6" autocomplete="new-password">
+      </label>
+      <label>Role
+        <select name="role">
+          <option value="member">Member</option>
+          <option value="admin">Admin</option>
+        </select>
+      </label>
+      <div class="modal-actions">
+        <button class="btn" type="button" data-cancel>Cancel</button>
+        <button class="btn primary" type="button" data-save>Save</button>
+      </div>`,
+    (modalRoot, close) => {
+      const usernameInput = modalRoot.querySelector('input[name="username"]');
+      const passwordInput = modalRoot.querySelector('input[name="password"]');
+      const roleSelect = modalRoot.querySelector('select[name="role"]');
+      roleSelect.value = user?.role || "member";
 
-  const form = document.getElementById("admin-login-form");
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const button = form.querySelector("button[type=submit]");
-    button.disabled = true;
-    try {
-      await api.adminLogin({
-        username: form.elements["username"].value.trim(),
-        password: form.elements["password"].value,
+      modalRoot.querySelectorAll("[data-cancel]").forEach((button) => {
+        button.onclick = close;
       });
-      await init();
-    } catch (err) {
-      toast(err.message, "error");
-      button.disabled = false;
+      modalRoot.querySelector("[data-save]").onclick = async () => {
+        const username = usernameInput.value.trim();
+        const password = passwordInput.value;
+        const role = roleSelect.value;
+        if (!username) return toast("Username required", "error");
+        if (!editing && !password) return toast("Password required", "error");
+        if (password && password.length < 6) {
+          return toast("Password must be at least 6 characters", "error");
+        }
+        const button = modalRoot.querySelector("[data-save]");
+        button.disabled = true;
+        try {
+          if (editing) {
+            const body = { username, role };
+            if (password) body.password = password;
+            await api.updateUser(user.id, body);
+          } else {
+            await api.createUser({ username, password, role });
+          }
+          toast("Saved");
+          close();
+          await onSaved();
+        } catch (err) {
+          toast(err.message, "error");
+          button.disabled = false;
+        }
+      };
     }
-  });
+  );
 }
 
-async function renderDashboard(username) {
-  root.innerHTML = `<div class="loading">Loading ledgers…</div>`;
+export async function renderAdmin(root, state) {
+  root.innerHTML = `<div class="loading">Loading admin…</div>`;
 
+  let users;
   let ledgers;
   try {
-    ledgers = await api.adminLedgers();
+    [users, ledgers] = await Promise.all([api.users(), api.ledgers()]);
   } catch (err) {
-    if (err.status === 401) {
-      await init();
+    if (err.status === 401) return state.handleUnauthorized?.();
+    if (err.status === 403) {
+      location.hash = "#/";
       return;
     }
-    renderError(err.message);
+    root.innerHTML = `
+      <section class="centered-card paper-card">
+        <p><a class="back" href="#/">← Home</a></p>
+        <h1 class="hand-title">Admin</h1>
+        <div class="error-box">${escapeHtml(err.message)}</div>
+      </section>`;
     return;
   }
 
-  const ledgersHtml =
-    ledgers.length === 0
-      ? `<p class="muted">No ledgers yet.</p>`
-      : `<ul class="admin-ledgers">${ledgers
-          .map((ledger) => {
-            const people =
-              ledger.people && ledger.people.length
-                ? ledger.people
-                    .map((name) => `<span class="badge">${escapeHtml(name)}</span>`)
-                    .join(" ")
-                : `<span class="muted small">No people added yet</span>`;
-            const currencies =
-              ledger.currencies && ledger.currencies.length
-                ? ledger.currencies.join(", ")
-                : "all currencies";
-            return `<li class="admin-ledger">
-              <div class="tx-head">
-                <a class="admin-ledger-link" href="/#/l/${encodeURIComponent(ledger.id)}">
-                  <strong>${escapeHtml(ledger.name || "(unnamed ledger)")}</strong>
-                </a>
-                <span class="small muted">${ledger.locked ? "🔒 password protected" : "open"}</span>
-              </div>
-              <div class="small muted">
-                id: <code>${escapeHtml(ledger.id)}</code> ·
-                created ${escapeHtml(formatTime(ledger.created_at))} ·
-                currencies: ${escapeHtml(currencies)}
-              </div>
-              <div class="admin-people">
-                <span class="muted small">People:</span> ${people}
-              </div>
-            </li>`;
-          })
-          .join("")}</ul>`;
+  const usersHtml = users
+    .map(
+      (user) => `<tr>
+        <td><strong>${escapeHtml(user.username)}</strong></td>
+        <td>${user.role === "admin" ? "Admin" : "Member"}</td>
+        <td class="admin-actions-cell">
+          <div class="admin-actions">
+            <button class="btn small" type="button" data-edit-user="${escapeHtml(user.id)}">Edit</button>
+            <button class="btn small danger" type="button" data-del-user="${escapeHtml(user.id)}" ${
+              user.id === state.user.id ? "disabled" : ""
+            }>Delete</button>
+          </div>
+        </td>
+      </tr>`
+    )
+    .join("");
 
   root.innerHTML = `
     <div class="notebook-page">
       <header class="notebook-header">
         <div class="topline">
-          <a class="back" href="/">← Main app</a>
+          <a class="back" href="#/">← Home</a>
           <div class="header-actions">
             <button class="btn small" id="admin-refresh" type="button">Refresh</button>
-            <button class="btn small" id="admin-logout" type="button">Log out</button>
           </div>
         </div>
         <h1 class="hand-title">Admin</h1>
-        <p class="muted">Signed in as <strong>${escapeHtml(username)}</strong> · ${ledgers.length} ledger${ledgers.length === 1 ? "" : "s"}</p>
+        <p class="muted">Signed in as <strong>${escapeHtml(state.user.username)}</strong></p>
       </header>
+
       <section class="sheet-section">
-        <h2>Ledgers</h2>
-        ${ledgersHtml}
+        <div class="section-head">
+          <h2>Users</h2>
+          <button class="btn small primary" id="add-user" type="button">+ Add user</button>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead><tr><th>Username</th><th>Role</th><th></th></tr></thead>
+            <tbody>${usersHtml}</tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="sheet-section">
+        <h2>All ledgers</h2>
+        <p class="muted">${ledgers.length} ledger${ledgers.length === 1 ? "" : "s"} across all users.</p>
+        ${ledgerListHtml(ledgers)}
       </section>
     </div>`;
 
-  document.getElementById("admin-refresh").addEventListener("click", () => renderDashboard(username));
-  document.getElementById("admin-logout").addEventListener("click", async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      await api.adminLogout();
-      await init();
-    } catch (err) {
-      toast(err.message, "error");
-      button.disabled = false;
-    }
-  });
-}
+  const refresh = async () => {
+    if (state.refreshSession) await state.refreshSession();
+    await renderAdmin(root, state);
+  };
 
-registerServiceWorker();
-init();
+  root.querySelector("#admin-refresh").addEventListener("click", refresh);
+  root.querySelector("#add-user").addEventListener("click", () => userModal(null, refresh));
+  root.querySelectorAll("[data-edit-user]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const user = users.find((item) => item.id === button.dataset.editUser);
+      if (user) userModal(user, refresh);
+    });
+  });
+  root.querySelectorAll("[data-del-user]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const user = users.find((item) => item.id === button.dataset.delUser);
+      if (!user || !confirm(`Delete user ${user.username}?`)) return;
+      button.disabled = true;
+      try {
+        await api.deleteUser(user.id);
+        toast("User deleted");
+        await refresh();
+      } catch (err) {
+        if (err.status === 401) return state.handleUnauthorized?.();
+        toast(err.message, "error");
+        button.disabled = false;
+      }
+    });
+  });
+
+  wireLedgerListActions(root, ledgers, refresh, state);
+}

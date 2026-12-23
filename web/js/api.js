@@ -11,10 +11,7 @@ async function request(path, options = {}) {
   const res = await fetch(path, {
     credentials: "same-origin",
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
   });
   const text = await res.text();
   let body = null;
@@ -26,12 +23,19 @@ async function request(path, options = {}) {
     }
   }
   if (!res.ok) {
-    const message = body && body.error ? body.error : `${res.status} ${res.statusText}`;
+    const message = body?.error || `${res.status} ${res.statusText}`;
     throw new ApiError(message, res.status);
   }
   return body;
 }
 
+function send(method, path, body) {
+  const options = { method };
+  if (body !== undefined) options.body = JSON.stringify(body);
+  return request(path, options);
+}
+
+const enc = encodeURIComponent;
 let currencyPromise = null;
 
 export const api = {
@@ -45,69 +49,34 @@ export const api = {
     return currencyPromise;
   },
 
-  createLedger(body) {
-    return request("/api/ledgers", { method: "POST", body: JSON.stringify(body) });
-  },
-  getLedger(id) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}`);
-  },
-  unlockLedger(id, password) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}/unlock`, {
-      method: "POST",
-      body: JSON.stringify({ password }),
-    });
-  },
-  lockLedger(id) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}/lock`, { method: "POST" });
-  },
-  updateConfig(id, body) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}/config`, {
-      method: "PUT",
-      body: JSON.stringify(body),
-    });
-  },
-  addPerson(id, body) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}/people`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-  },
-  deletePerson(id, personId) {
-    return request(
-      `/api/ledgers/${encodeURIComponent(id)}/people/${encodeURIComponent(personId)}`,
-      { method: "DELETE" }
-    );
-  },
-  addExpense(id, body) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}/transactions`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-  },
-  addConversion(id, body) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}/conversion`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
-  },
+  setupStatus: () => request("/api/setup/status"),
+  setup: (body) => send("POST", "/api/setup", body),
+  login: (body) => send("POST", "/api/auth/login", body),
+  logout: () => send("POST", "/api/auth/logout"),
+  me: () => request("/api/auth/me"),
+  updateProfile: (body) => send("PUT", "/api/auth/profile", body),
 
-  deleteLedger(id) {
-    return request(`/api/ledgers/${encodeURIComponent(id)}`, { method: "DELETE" });
-  },
+  users: () => request("/api/users"),
+  createUser: (body) => send("POST", "/api/users", body),
+  updateUser: (id, body) => send("PUT", `/api/users/${enc(id)}`, body),
+  deleteUser: (id) => send("DELETE", `/api/users/${enc(id)}`),
 
-  adminStatus() {
-    return request("/api/admin/status");
-  },
-  adminSetup(body) {
-    return request("/api/admin/setup", { method: "POST", body: JSON.stringify(body) });
-  },
-  adminLogin(body) {
-    return request("/api/admin/login", { method: "POST", body: JSON.stringify(body) });
-  },
-  adminLogout() {
-    return request("/api/admin/logout", { method: "POST" });
-  },
-  adminLedgers() {
-    return request("/api/admin/ledgers");
-  },
+  ledgers: () => request("/api/ledgers"),
+  createLedger: (body) => send("POST", "/api/ledgers", body),
+  clearLedgerPassword: (id) => send("POST", `/api/ledgers/${enc(id)}/clear-password`),
+  getLedger: (id) => request(`/api/ledgers/${enc(id)}`),
+  unlockLedger: (id, password) =>
+    send("POST", `/api/ledgers/${enc(id)}/unlock`, { password }),
+  lockLedger: (id) => send("POST", `/api/ledgers/${enc(id)}/lock`),
+  updateConfig: (id, body) => send("PUT", `/api/ledgers/${enc(id)}/config`, body),
+  addPerson: (id, body) => send("POST", `/api/ledgers/${enc(id)}/people`, body),
+  deletePerson: (id, personId) =>
+    send("DELETE", `/api/ledgers/${enc(id)}/people/${enc(personId)}`),
+  addExpense: (id, body) =>
+    send("POST", `/api/ledgers/${enc(id)}/transactions`, body),
+  updateExpense: (id, txId, body) =>
+    send("PUT", `/api/ledgers/${enc(id)}/transactions/${enc(txId)}`, body),
+  addConversion: (id, body) =>
+    send("POST", `/api/ledgers/${enc(id)}/conversion`, body),
+  deleteLedger: (id) => send("DELETE", `/api/ledgers/${enc(id)}`),
 };

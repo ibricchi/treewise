@@ -1,9 +1,8 @@
 // Network-first service worker: always try the network so updates are picked
 // up immediately; fall back to the cache when offline.
-const CACHE = "treewise-v1";
+const CACHE = "treewise-v2";
 const SHELL = [
   "/",
-  "/admin",
   "/manifest.json",
   "/static/css/style.css",
   "/static/js/app.js",
@@ -12,6 +11,9 @@ const SHELL = [
   "/static/js/ui.js",
   "/static/js/landing.js",
   "/static/js/ledger.js",
+  "/static/js/auth.js",
+  "/static/js/settings.js",
+  "/static/js/ledgers.js",
   "/static/js/admin.js",
   "/icons/icon.svg",
   "/icons/icon-192.png",
@@ -62,9 +64,7 @@ self.addEventListener("fetch", (event) => {
         const cached = await caches.match(req);
         if (cached) return cached;
         if (req.mode === "navigate") {
-          const fallbackPath =
-            url.pathname === "/admin" || url.pathname === "/admin/" ? "/admin" : "/";
-          const fallback = await caches.match(fallbackPath);
+          const fallback = await caches.match("/");
           if (fallback) return fallback;
         }
         return Response.error();

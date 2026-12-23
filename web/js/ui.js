@@ -35,18 +35,15 @@ export function toast(message, kind = "info") {
   setTimeout(() => el.remove(), 3500);
 }
 
-export function renderCurrencyOptions(container, currencies, selectedCodes = []) {
+export function renderCurrencyOptions(container, codes, selectedCodes = []) {
   const selected = new Set(selectedCodes);
-  container.innerHTML = currencies
-    .map(({ code, name }) => {
-      const search = `${code} ${name}`.toLowerCase();
-      const label = name && name !== code ? `<span class="muted">${escapeHtml(name)}</span>` : "";
-      return `<label class="check-row" data-search="${escapeHtml(search)}">
+  container.innerHTML = codes
+    .map(
+      (code) => `<label class="check-row" data-search="${escapeHtml(code.toLowerCase())}">
         <input type="checkbox" value="${escapeHtml(code)}" ${selected.has(code) ? "checked" : ""}>
         <span class="code">${escapeHtml(code)}</span>
-        ${label}
-      </label>`;
-    })
+      </label>`
+    )
     .join("");
 }
 

@@ -2,23 +2,19 @@
 
 from __future__ import annotations
 
-import re
 import uuid
 from decimal import Decimal, InvalidOperation
 
 from . import currency
-from .errors import Conflict, InvalidInput
+from .errors import Conflict, InvalidInput, NotFound
 from .storage import Store, utc_now
-
-_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
-
 
 def _validate_allowed_currency(code: str, allowed: list[str]) -> None:
     """An empty allowed list means the ledger accepts every currency."""
     if allowed:
         if code not in allowed:
             raise InvalidInput(f"currency {code or '(missing)'} is not allowed by this ledger")
-    elif not _CURRENCY_RE.match(code):
+    elif not currency.CURRENCY_RE.match(code):
         raise InvalidInput("currency must be a 3-letter code")
 
 
@@ -42,7 +38,7 @@ def _json_number(number: Decimal):
     return float(number)
 
 
-def add_expense(store: Store, ledger_id: str, data: dict) -> dict:
+def _expense_fields(config: dict, data: dict, existing: dict | None = None) -> dict:
     description = data.get("description")
     if not isinstance(description, str) or not description.strip():
         raise InvalidInput("description is required")
@@ -51,56 +47,84 @@ def add_expense(store: Store, ledger_id: str, data: dict) -> dict:
     description = description.strip()
 
     amount = _positive_amount(data.get("amount"), "amount")
+    code = str(data.get("currency", "")).strip().upper()
+    if not (existing and code == existing.get("currency")):
+        _validate_allowed_currency(code, config.get("currencies", []))
+    elif not currency.CURRENCY_RE.match(code):
+        raise InvalidInput("currency must be a 3-letter code")
 
+    people_by_id = {p["id"]: p for p in config.get("people", [])}
+    paid_by = data.get("paid_by")
+    if not isinstance(paid_by, str) or paid_by not in people_by_id:
+        raise InvalidInput("choose who paid")
+    if people_by_id[paid_by].get("kind") == "joint":
+        if not people_by_id[paid_by].get("members"):
+            raise Conflict("joint user has no members")
+
+    raw_shares = data.get("shares")
+    if not isinstance(raw_shares, list) or not raw_shares:
+        raise InvalidInput("choose at least one person to split between")
+
+    shares: list[dict] = []
+    seen: set[str] = set()
+    for item in raw_shares:
+        if not isinstance(item, dict):
+            raise InvalidInput("invalid share entry")
+        person_id = item.get("person_id")
+        if not isinstance(person_id, str) or person_id not in people_by_id:
+            raise InvalidInput("share refers to a person not in this ledger")
+        if person_id in seen:
+            raise InvalidInput("each person can only appear once in the split")
+        weight = _positive_amount(item.get("weight", 1), "share weight")
+        shares.append({"person_id": person_id, "weight": _json_number(weight)})
+        seen.add(person_id)
+
+    return {
+        "description": description,
+        "amount": _json_number(amount),
+        "currency": code,
+        "paid_by": paid_by,
+        "shares": shares,
+    }
+
+
+def add_expense(store: Store, ledger_id: str, data: dict) -> dict:
     with store.lock:
         path, config = store.find_ledger(ledger_id)
-        allowed = config.get("currencies", [])
-        code = str(data.get("currency", "")).strip().upper()
-        _validate_allowed_currency(code, allowed)
-
-        people_by_id = {p["id"]: p for p in config.get("people", [])}
-        paid_by = data.get("paid_by")
-        if not isinstance(paid_by, str) or paid_by not in people_by_id:
-            raise InvalidInput("choose who paid")
-        if people_by_id[paid_by].get("kind") == "joint":
-            if not people_by_id[paid_by].get("members"):
-                raise Conflict("joint user has no members")
-
-        raw_shares = data.get("shares")
-        if not isinstance(raw_shares, list) or not raw_shares:
-            raise InvalidInput("choose at least one person to split between")
-
-        shares: list[dict] = []
-        seen: set[str] = set()
-        for item in raw_shares:
-            if not isinstance(item, dict):
-                raise InvalidInput("invalid share entry")
-            person_id = item.get("person_id") or item.get("id")
-            if not isinstance(person_id, str) or person_id not in people_by_id:
-                raise InvalidInput("share refers to a person not in this ledger")
-            if person_id in seen:
-                raise InvalidInput("each person can only appear once in the split")
-            weight = _positive_amount(item.get("weight", 1), "share weight")
-            shares.append({"person_id": person_id, "weight": _json_number(weight)})
-            seen.add(person_id)
-
         tx = {
             "id": str(uuid.uuid4()),
             "type": "expense",
             "created_at": utc_now(),
-            "description": description,
-            "amount": _json_number(amount),
-            "currency": code,
-            "paid_by": paid_by,
-            "shares": shares,
+            **_expense_fields(config, data),
         }
         store.append_transaction(path, tx)
         return tx
 
 
-def _ledger_currencies(transactions_list: list[dict], target: str) -> list[str]:
-    """Currencies that may exist in balances before a conversion to target."""
-    codes = {target}
+def update_expense(store: Store, ledger_id: str, tx_id: str, data: dict) -> dict:
+    with store.lock:
+        path, config = store.find_ledger(ledger_id)
+        transactions = store.read_transactions(path)
+        index = next(
+            (
+                i
+                for i, tx in enumerate(transactions)
+                if tx.get("id") == tx_id and tx.get("type") == "expense"
+            ),
+            None,
+        )
+        if index is None:
+            raise NotFound("expense not found")
+        transactions[index] = {
+            **transactions[index],
+            **_expense_fields(config, data, existing=transactions[index]),
+        }
+        store.replace_transactions(path, transactions)
+        return transactions[index]
+
+
+def _seen_currencies(transactions_list: list[dict]) -> list[str]:
+    codes = set()
     for tx in transactions_list:
         if tx.get("type") == "expense":
             code = str(tx.get("currency", "")).upper()
@@ -108,7 +132,7 @@ def _ledger_currencies(transactions_list: list[dict], target: str) -> list[str]:
             code = str(tx.get("to_currency", "")).upper()
         else:
             continue
-        if _CURRENCY_RE.match(code):
+        if currency.CURRENCY_RE.match(code):
             codes.add(code)
     return sorted(codes)
 
@@ -124,37 +148,27 @@ def add_conversion(store: Store, ledger_id: str, data: dict) -> dict:
         if len(description) > 200:
             raise InvalidInput("description must be at most 200 characters")
 
-    # Fetch rates outside the store lock so a slow API call doesn't block others.
-    # Retry if another transaction lands while the provider request is in flight,
-    # because the new currency also needs a rate in this conversion event.
-    for _ in range(3):
-        with store.lock:
-            path, config = store.find_ledger(ledger_id)
-            allowed = list(config.get("currencies", []))
-            existing_transactions = store.read_transactions(path)
+    with store.lock:
+        path, config = store.find_ledger(ledger_id)
+        allowed = list(config.get("currencies", []))
+        existing_transactions = store.read_transactions(path)
 
-        _validate_allowed_currency(to_currency, allowed)
-        rate_currencies = _ledger_currencies(existing_transactions, to_currency)
-        rates = currency.conversion_rates(rate_currencies, to_currency)
+    _validate_allowed_currency(to_currency, allowed)
+    rate_currencies = [
+        code for code in _seen_currencies(existing_transactions) if code != to_currency
+    ]
+    rates = currency.conversion_rates(rate_currencies, to_currency)
 
-        with store.lock:
-            path, config = store.find_ledger(ledger_id)
-            current_allowed = config.get("currencies", [])
-            if current_allowed and to_currency not in current_allowed:
-                raise InvalidInput("that currency is no longer allowed by this ledger")
-            current_transactions = store.read_transactions(path)
-            needed = set(_ledger_currencies(current_transactions, to_currency))
-            if not needed.issubset(rates):
-                continue
-            tx = {
-                "id": str(uuid.uuid4()),
-                "type": "conversion",
-                "created_at": utc_now(),
-                "description": description,
-                "to_currency": to_currency,
-                "rates": rates,
-            }
-            store.append_transaction(path, tx)
-            return tx
-
-    raise Conflict("ledger changed while fetching exchange rates; please try again")
+    with store.lock:
+        path, config = store.find_ledger(ledger_id)
+        _validate_allowed_currency(to_currency, config.get("currencies", []))
+        tx = {
+            "id": str(uuid.uuid4()),
+            "type": "conversion",
+            "created_at": utc_now(),
+            "description": description,
+            "to_currency": to_currency,
+            "rates": rates,
+        }
+        store.append_transaction(path, tx)
+        return tx

@@ -150,34 +150,40 @@ function peopleSectionHtml(data, peopleById, individuals) {
     </section>`;
 }
 
-function expenseFormHtml(data, effectiveCurrencies) {
-  const currencyOptions = effectiveCurrencies
-    .map((code) => `<option value="${escapeHtml(code)}">${escapeHtml(code)}</option>`)
+function expenseFormHtml(data, effectiveCurrencies, tx = null) {
+  const currencyCodes = [...effectiveCurrencies];
+  if (tx && !currencyCodes.includes(tx.currency)) currencyCodes.unshift(tx.currency);
+  const currencyOptions = currencyCodes
+    .map(
+      (code) =>
+        `<option value="${escapeHtml(code)}" ${code === tx?.currency ? "selected" : ""}>${escapeHtml(code)}</option>`
+    )
     .join("");
   const paidByOptions = data.people
     .map(
       (person) =>
-        `<option value="${escapeHtml(person.id)}">${escapeHtml(personLabel(person))}</option>`
+        `<option value="${escapeHtml(person.id)}" ${person.id === tx?.paid_by ? "selected" : ""}>${escapeHtml(personLabel(person))}</option>`
     )
     .join("");
   const shareRows = data.people
-    .map(
-      (person) => `<div class="share-row">
-        <input type="checkbox" id="split-${escapeHtml(person.id)}" value="${escapeHtml(person.id)}">
+    .map((person) => {
+      const share = tx?.shares?.find((item) => item.person_id === person.id);
+      return `<div class="share-row">
+        <input type="checkbox" id="split-${escapeHtml(person.id)}" value="${escapeHtml(person.id)}" ${share ? "checked" : ""}>
         <label for="split-${escapeHtml(person.id)}" style="margin:0;color:var(--ink)">${escapeHtml(personLabel(person))}</label>
-        <input type="number" class="share-input" value="1" min="0.0001" step="any" aria-label="Share weight for ${escapeHtml(personLabel(person))}">
-      </div>`
-    )
+        <input type="number" class="share-input" value="${share ? escapeHtml(share.weight) : 1}" min="0.0001" step="any" aria-label="Share weight for ${escapeHtml(personLabel(person))}">
+      </div>`;
+    })
     .join("");
 
   return `
     <form id="expense-form" autocomplete="off">
       <div class="grid">
         <label>Description
-          <input type="text" name="description" required maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Dinner">
+          <input type="text" name="description" required maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Dinner" value="${escapeHtml(tx?.description || "")}">
         </label>
         <label>Amount
-          <input type="number" name="amount" required min="0.0001" step="any" autocomplete="off" placeholder="0.00">
+          <input type="number" name="amount" required min="0.0001" step="any" autocomplete="off" placeholder="0.00" value="${escapeHtml(tx?.amount ?? "")}">
         </label>
         <label>Currency
           <select name="currency">${currencyOptions}</select>
@@ -190,7 +196,7 @@ function expenseFormHtml(data, effectiveCurrencies) {
         <legend>Split between <span class="muted">(optional custom weights)</span></legend>
         <div class="shares-grid">${shareRows}</div>
       </fieldset>
-      <button class="btn primary" type="submit">Add expense</button>
+      <button class="btn primary" type="submit">${tx ? "Save changes" : "Add expense"}</button>
     </form>`;
 }
 
@@ -255,7 +261,7 @@ function transactionHtml(tx, nameOf) {
     const shares = (tx.shares || [])
       .map((share) => `${escapeHtml(nameOf(share.person_id))} ×${escapeHtml(share.weight)}`)
       .join(", ");
-    return `<li class="tx">
+    return `<li class="tx tx-editable" data-edit-expense="${escapeHtml(tx.id)}" tabindex="0" role="button" title="Click to edit" aria-label="Edit expense ${escapeHtml(tx.description)}">
       <div class="tx-head">
         <strong>${escapeHtml(tx.description)}</strong>
         <span>${escapeHtml(formatMoney(tx.amount, tx.currency))}</span>
@@ -312,7 +318,7 @@ function conversionSectionHtml(data, effectiveCurrencies) {
     .join("");
   return `<section class="sheet-section">
     <h2>Convert balances</h2>
-    <p class="muted">Fetches live exchange rates and converts all existing balances into one currency. Expenses added afterwards can still use any allowed currency.</p>
+    <p class="muted">Fetches live exchange rates and converts balances in the currencies present at this point into one target currency. Other currencies are left alone.</p>
     <form id="convert-form" class="note-box" autocomplete="off">
       <div class="grid">
         <label>New currency
@@ -380,14 +386,9 @@ function renderLedgerView(root, data, currencyList, activeTab) {
 
   const allCurrencies = [...currencyList];
   for (const code of data.currencies) {
-    if (!allCurrencies.some((entry) => entry.code === code)) {
-      allCurrencies.push({ code, name: "Custom currency" });
-    }
+    if (!allCurrencies.includes(code)) allCurrencies.push(code);
   }
-  const effectiveCurrencies =
-    data.currencies.length > 0
-      ? data.currencies
-      : allCurrencies.map((entry) => entry.code);
+  const effectiveCurrencies = data.currencies.length ? data.currencies : allCurrencies;
 
   const tabsHtml = TABS.map(
     (tab) =>
@@ -474,6 +475,30 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
     openExpenseModal(data, effectiveCurrencies, async () => {
       toast("Expense added");
       await refresh();
+    });
+  });
+
+  root.querySelectorAll("[data-edit-expense]").forEach((row) => {
+    const open = () => {
+      const tx = (data.transactions || []).find(
+        (item) => item.id === row.dataset.editExpense
+      );
+      if (!tx) return;
+      openExpenseModal(
+        data,
+        effectiveCurrencies,
+        async () => {
+          toast("Expense updated");
+          await refresh();
+        },
+        tx
+      );
+    };
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      open();
     });
   });
 
@@ -644,16 +669,16 @@ async function shareLedger(data) {
   }
 }
 
-function openExpenseModal(data, effectiveCurrencies, onSaved) {
+function openExpenseModal(data, effectiveCurrencies, onSaved, tx = null) {
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
     <div class="modal-overlay" id="expense-modal-overlay">
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="expense-modal-title">
         <div class="modal-header">
-          <h2 id="expense-modal-title">Add expense</h2>
+          <h2 id="expense-modal-title">${tx ? "Edit expense" : "Add expense"}</h2>
           <button class="modal-close" id="expense-modal-close" type="button" aria-label="Close">×</button>
         </div>
-        ${expenseFormHtml(data, effectiveCurrencies)}
+        ${expenseFormHtml(data, effectiveCurrencies, tx)}
       </div>
     </div>`;
 
@@ -676,13 +701,13 @@ function openExpenseModal(data, effectiveCurrencies, onSaved) {
 
   const form = document.getElementById("expense-form");
   form.querySelector('input[name="description"]').focus();
-  wireExpenseForm(form, data.id, async () => {
+  wireExpenseForm(form, data.id, tx, async () => {
     close();
     await onSaved();
   });
 }
 
-function wireExpenseForm(form, ledgerId, onSaved) {
+function wireExpenseForm(form, ledgerId, tx, onSaved) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const shares = [];
@@ -702,14 +727,16 @@ function wireExpenseForm(form, ledgerId, onSaved) {
 
     const button = form.querySelector("button[type=submit]");
     button.disabled = true;
+    const payload = {
+      description: form.elements["description"].value,
+      amount: form.elements["amount"].value,
+      currency: form.elements["currency"].value,
+      paid_by: form.elements["paid_by"].value,
+      shares,
+    };
     try {
-      await api.addExpense(ledgerId, {
-        description: form.elements["description"].value,
-        amount: form.elements["amount"].value,
-        currency: form.elements["currency"].value,
-        paid_by: form.elements["paid_by"].value,
-        shares,
-      });
+      if (tx) await api.updateExpense(ledgerId, tx.id, payload);
+      else await api.addExpense(ledgerId, payload);
       await onSaved();
     } catch (err) {
       toast(err.message, "error");

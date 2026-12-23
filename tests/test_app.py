@@ -19,9 +19,21 @@ class TreewiseTestCase(unittest.TestCase):
         self.addCleanup(self.fetch_rates_patcher.stop)
         self.app = create_app(self.data_dir)
         self.client = self.app.test_client()
+        res = self.client.post(
+            "/api/setup", json={"username": "admin", "password": "secret1"}
+        )
+        self.assertEqual(res.status_code, 201, res.get_json())
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def login_client(self, username="admin", password="secret1"):
+        client = self.app.test_client()
+        res = client.post(
+            "/api/auth/login", json={"username": username, "password": password}
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        return client
 
     def create_ledger(self, client=None, **body):
         client = client or self.client
@@ -63,6 +75,149 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertEqual(config["id"], ledger["id"])
         self.assertEqual(config["currencies"], ["GBP", "USD"])
         self.assertNotIn("password_hash", ledger)
+
+    def test_update_expense_rewrites_transaction_and_recalculates_settlement(self):
+        ledger = self.create_ledger()
+        gid = ledger["id"]
+        alice = self.add_person(gid, "Alice")
+        bob = self.add_person(gid, "Bob")
+
+        res = self.client.post(
+            f"/api/ledgers/{gid}/transactions",
+            json={
+                "description": "Dinner",
+                "amount": 100,
+                "currency": "GBP",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+            },
+        )
+        self.assertEqual(res.status_code, 201, res.get_json())
+        original = res.get_json()
+
+        res = self.client.put(
+            f"/api/ledgers/{gid}/transactions/{original['id']}",
+            json={
+                "description": "Lunch",
+                "amount": 200,
+                "currency": "GBP",
+                "paid_by": bob["id"],
+                "shares": [{"person_id": alice["id"], "weight": 1}],
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        updated = res.get_json()
+        self.assertEqual(updated["id"], original["id"])
+        self.assertEqual(updated["created_at"], original["created_at"])
+        self.assertEqual(updated["description"], "Lunch")
+        self.assertEqual(updated["amount"], 200)
+        self.assertEqual(updated["paid_by"], bob["id"])
+
+        data = self.get_ledger(gid)
+        gbp = next(c for c in data["settlement"]["currencies"] if c["currency"] == "GBP")
+        balances = {row["name"]: row["amount"] for row in gbp["balances"]}
+        self.assertAlmostEqual(balances["Alice"], -200.0)
+        self.assertAlmostEqual(balances["Bob"], 200.0)
+
+        tx_path = next(path for path in (self.data_dir / "ledgers").glob("*/transactions.jsonl"))
+        lines = [json.loads(line) for line in tx_path.read_text().splitlines() if line.strip()]
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["description"], "Lunch")
+
+        res = self.client.put(
+            f"/api/ledgers/{gid}/transactions/not-a-transaction",
+            json={
+                "description": "Nope",
+                "amount": 10,
+                "currency": "GBP",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+            },
+        )
+        self.assertEqual(res.status_code, 404)
+
+    def test_update_expense_before_conversion_to_new_currency_stays_unconverted(self):
+        ledger = self.create_ledger(currencies=[])
+        gid = ledger["id"]
+        alice = self.add_person(gid, "Alice")
+        bob = self.add_person(gid, "Bob")
+        res = self.client.post(
+            f"/api/ledgers/{gid}/transactions",
+            json={
+                "description": "Hotel",
+                "amount": 100,
+                "currency": "USD",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+            },
+        )
+        tx = res.get_json()
+
+        with mock.patch(
+            "treewise.currency.conversion_rates",
+            return_value={"USD": 0.9},
+        ):
+            res = self.client.post(
+                f"/api/ledgers/{gid}/conversion",
+                json={"to_currency": "EUR"},
+            )
+        self.assertEqual(res.status_code, 201, res.get_json())
+        self.assertEqual(res.get_json()["rates"], {"USD": 0.9})
+
+        res = self.client.put(
+            f"/api/ledgers/{gid}/transactions/{tx['id']}",
+            json={
+                "description": "Hotel (edited)",
+                "amount": 200,
+                "currency": "USD",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        data = self.get_ledger(gid)
+        eur = next(c for c in data["settlement"]["currencies"] if c["currency"] == "EUR")
+        balances = {row["name"]: row["amount"] for row in eur["balances"]}
+        self.assertAlmostEqual(balances["Alice"], 180.0)
+        self.assertAlmostEqual(balances["Bob"], -180.0)
+
+        # Changing to GBP (not in the conversion's rates) is allowed;
+        # that balance simply stays in GBP until a new conversion is added.
+        res = self.client.put(
+            f"/api/ledgers/{gid}/transactions/{tx['id']}",
+            json={
+                "description": "Hotel (GBP)",
+                "amount": 200,
+                "currency": "GBP",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        data = self.get_ledger(gid)
+        gbp = next(c for c in data["settlement"]["currencies"] if c["currency"] == "GBP")
+        balances = {row["name"]: row["amount"] for row in gbp["balances"]}
+        self.assertAlmostEqual(balances["Alice"], 200.0)
+        self.assertAlmostEqual(balances["Bob"], -200.0)
+        self.assertEqual(
+            {entry["currency"] for entry in data["settlement"]["currencies"]}, {"GBP"}
+        )
+
+        with mock.patch(
+            "treewise.currency.conversion_rates",
+            return_value={"GBP": 1.2},
+        ) as mocked_rates:
+            res = self.client.post(
+                f"/api/ledgers/{gid}/conversion",
+                json={"to_currency": "EUR"},
+            )
+        self.assertEqual(res.status_code, 201, res.get_json())
+        mocked_rates.assert_called_once_with(["GBP"], "EUR")
+        data = self.get_ledger(gid)
+        eur = next(c for c in data["settlement"]["currencies"] if c["currency"] == "EUR")
+        balances = {row["name"]: row["amount"] for row in eur["balances"]}
+        self.assertAlmostEqual(balances["Alice"], 240.0)
+        self.assertAlmostEqual(balances["Bob"], -240.0)
 
     def test_joint_payer_splits_settlement_per_individual(self):
         ledger = self.create_ledger()
@@ -167,14 +322,15 @@ class TreewiseTestCase(unittest.TestCase):
 
         with mock.patch(
             "treewise.currency.conversion_rates",
-            return_value={"USD": 0.9, "EUR": 1.0},
-        ):
+            return_value={"USD": 0.9},
+        ) as mocked_rates:
             res = self.client.post(
                 f"/api/ledgers/{gid}/conversion",
                 json={"to_currency": "EUR", "description": "Settle in EUR"},
             )
+            mocked_rates.assert_called_once_with(["USD"], "EUR")
         self.assertEqual(res.status_code, 201, res.get_json())
-        self.assertEqual(res.get_json()["rates"], {"USD": 0.9, "EUR": 1.0})
+        self.assertEqual(res.get_json()["rates"], {"USD": 0.9})
 
         data = self.get_ledger(gid)
         by_currency = {c["currency"]: c for c in data["settlement"]["currencies"]}
@@ -208,13 +364,13 @@ class TreewiseTestCase(unittest.TestCase):
 
         with mock.patch(
             "treewise.currency.conversion_rates",
-            return_value={"EUR": 1.0, "JPY": 0.01},
+            return_value={"JPY": 0.01},
         ) as mocked_rates:
             res = self.client.post(
                 f"/api/ledgers/{gid}/conversion",
                 json={"to_currency": "EUR"},
             )
-            mocked_rates.assert_called_once_with(["EUR", "JPY"], "EUR")
+            mocked_rates.assert_called_once_with(["JPY"], "EUR")
         self.assertEqual(res.status_code, 201, res.get_json())
 
         data = self.get_ledger(gid)
@@ -265,8 +421,8 @@ class TreewiseTestCase(unittest.TestCase):
         with mock.patch(
             "treewise.currency.conversion_rates",
             side_effect=[
-                {"EUR": 1.0, "USD": 0.9},
-                {"EUR": 0.8, "GBP": 1.0, "USD": 0.75},
+                {"USD": 0.9},
+                {"EUR": 0.8, "USD": 0.75},
             ],
         ) as mocked_rates:
             res = self.client.post(
@@ -279,7 +435,7 @@ class TreewiseTestCase(unittest.TestCase):
             self.assertEqual(res.status_code, 201, res.get_json())
             self.assertEqual(
                 [call.args for call in mocked_rates.call_args_list],
-                [(["EUR", "USD"], "EUR"), (["EUR", "GBP", "USD"], "GBP")],
+                [(["USD"], "EUR"), (["EUR", "USD"], "GBP")],
             )
 
         data = self.get_ledger(gid)
@@ -308,13 +464,13 @@ class TreewiseTestCase(unittest.TestCase):
 
         with mock.patch(
             "treewise.currency.conversion_rates",
-            return_value={"EUR": 1.0, "USD": 0.9},
+            return_value={"USD": 0.9},
         ) as mocked_rates:
             res = self.client.post(
                 f"/api/ledgers/{gid}/conversion", json={"to_currency": "EUR"}
             )
             self.assertEqual(res.status_code, 201, res.get_json())
-            mocked_rates.assert_called_once_with(["EUR", "USD"], "EUR")
+            mocked_rates.assert_called_once_with(["USD"], "EUR")
 
         data = self.get_ledger(gid)
         eur = next(c for c in data["settlement"]["currencies"] if c["currency"] == "EUR")
@@ -370,7 +526,7 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertEqual(res.status_code, 400)
 
     def test_password_protection_flow(self):
-        creator = self.app.test_client()
+        creator = self.login_client()
         ledger = self.create_ledger(client=creator, password="secret")
         gid = ledger["id"]
 
@@ -403,7 +559,7 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertFalse(self.get_ledger(gid, client=creator)["locked"])
 
     def test_delete_ledger_removes_folder_and_requires_password(self):
-        protected = self.app.test_client()
+        protected = self.login_client()
         ledger = self.create_ledger(client=protected, password="secret")
         gid = ledger["id"]
         self.add_person(gid, "Alice", client=protected)
@@ -440,72 +596,131 @@ class TreewiseTestCase(unittest.TestCase):
         res = self.client.delete(f"/api/ledgers/{gid}/people/{bob['id']}")
         self.assertEqual(res.status_code, 409)
 
-    def test_admin_setup_login_and_ledgers_listing(self):
-        admin = self.app.test_client()
+    def test_first_run_setup_and_login(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = create_app(Path(tmp) / "data")
+            client = app.test_client()
+            res = client.get("/api/setup/status")
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.get_json(), {"setup_required": True})
+            self.assertEqual(client.get("/api/auth/me").status_code, 401)
 
-        res = admin.get("/admin")
-        self.assertEqual(res.status_code, 200)
-        self.assertIn(b"Admin", res.data)
+            res = client.post("/api/setup", json={"username": "ad", "password": "secret1"})
+            self.assertEqual(res.status_code, 400)
+            res = client.post("/api/setup", json={"username": "admin", "password": "123"})
+            self.assertEqual(res.status_code, 400)
 
-        res = admin.get("/api/admin/status")
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(
-            res.get_json(),
-            {"setup_required": True, "authenticated": False, "username": None},
+            res = client.post(
+                "/api/setup", json={"username": "admin", "password": "secret1"}
+            )
+            self.assertEqual(res.status_code, 201, res.get_json())
+            self.assertEqual(res.get_json()["role"], "admin")
+            self.assertFalse(
+                client.get("/api/setup/status").get_json()["setup_required"]
+            )
+            self.assertEqual(client.get("/api/auth/me").get_json()["username"], "admin")
+
+            res = client.post(
+                "/api/setup", json={"username": "other", "password": "secret2"}
+            )
+            self.assertEqual(res.status_code, 409)
+
+            users_file = Path(tmp) / "data" / "users.json"
+            self.assertTrue(users_file.is_file())
+            stored = json.loads(users_file.read_text())
+            self.assertNotIn("password", stored["users"][0])
+            self.assertNotEqual(stored["users"][0]["password_hash"], "secret1")
+
+            self.assertEqual(client.post("/api/auth/logout").status_code, 200)
+            self.assertEqual(client.get("/api/auth/me").status_code, 401)
+            res = client.post(
+                "/api/auth/login", json={"username": "admin", "password": "wrong"}
+            )
+            self.assertEqual(res.status_code, 401)
+            res = client.post(
+                "/api/auth/login", json={"username": "admin", "password": "secret1"}
+            )
+            self.assertEqual(res.status_code, 200)
+
+    def test_admin_creates_users_and_lists_all_ledgers(self):
+        self.assertFalse(self.client.get("/api/setup/status").get_json()["setup_required"])
+
+        res = self.client.post(
+            "/api/users",
+            json={"username": "alice", "password": "secret2", "role": "member"},
         )
-        self.assertEqual(admin.get("/api/admin/ledgers").status_code, 401)
-
-        res = admin.post("/api/admin/setup", json={"username": "ad", "password": "secret1"})
-        self.assertEqual(res.status_code, 400)
-        res = admin.post("/api/admin/setup", json={"username": "admin", "password": "123"})
-        self.assertEqual(res.status_code, 400)
-
-        res = admin.post("/api/admin/setup", json={"username": "admin", "password": "secret1"})
         self.assertEqual(res.status_code, 201, res.get_json())
-        self.assertEqual(res.get_json()["username"], "admin")
+        alice_id = res.get_json()["id"]
+        res = self.client.get("/api/users")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual({u["username"] for u in res.get_json()}, {"admin", "alice"})
 
-        admin_file = self.data_dir / "admin.json"
-        self.assertTrue(admin_file.is_file())
-        stored = json.loads(admin_file.read_text())
-        self.assertNotIn("password", stored)
-        self.assertNotEqual(stored["password_hash"], "secret1")
-
-        res = admin.post("/api/admin/setup", json={"username": "other", "password": "secret2"})
-        self.assertEqual(res.status_code, 409)
-
-        res = admin.get("/api/admin/status")
+        alice = self.login_client("alice", "secret2")
+        self.assertEqual(alice.get("/api/users").status_code, 403)
         self.assertEqual(
-            res.get_json(),
-            {"setup_required": False, "authenticated": True, "username": "admin"},
+            alice.post(
+                "/api/users",
+                json={"username": "bob", "password": "secret3", "role": "member"},
+            ).status_code,
+            403,
         )
 
         trip = self.create_ledger(name="Trip", currencies=[])
         self.add_person(trip["id"], "Alice")
-        self.add_person(trip["id"], "Bob")
         secret = self.create_ledger(name="Secret", password="pass", currencies=["GBP"])
         self.add_person(secret["id"], "Carol")
+        alice_trip = self.create_ledger(client=alice, name="Alice trip", currencies=[])
 
-        res = admin.get("/api/admin/ledgers")
+        # Admin sees every ledger; a normal user only sees their own.
+        res = self.client.get("/api/ledgers")
         self.assertEqual(res.status_code, 200)
         ledgers = {ledger["id"]: ledger for ledger in res.get_json()}
-        self.assertEqual(len(ledgers), 2)
-        self.assertEqual(ledgers[trip["id"]]["name"], "Trip")
-        self.assertEqual(ledgers[trip["id"]]["people"], ["Alice", "Bob"])
-        self.assertFalse(ledgers[trip["id"]]["locked"])
-        self.assertEqual(ledgers[secret["id"]]["people"], ["Carol"])
+        self.assertEqual(len(ledgers), 3)
+        self.assertEqual(ledgers[trip["id"]]["people"], ["Alice"])
         self.assertTrue(ledgers[secret["id"]]["locked"])
+        self.assertEqual(ledgers[alice_trip["id"]]["owner_id"], alice_id)
         self.assertNotIn("password_hash", ledgers[secret["id"]])
 
-        res = admin.post("/api/admin/logout")
+        res = alice.get("/api/ledgers")
         self.assertEqual(res.status_code, 200)
-        self.assertFalse(admin.get("/api/admin/status").get_json()["authenticated"])
-        self.assertEqual(admin.get("/api/admin/ledgers").status_code, 401)
+        self.assertEqual([ledger["id"] for ledger in res.get_json()], [alice_trip["id"]])
 
-        res = admin.post("/api/admin/login", json={"username": "admin", "password": "wrong"})
-        self.assertEqual(res.status_code, 401)
-        res = admin.post("/api/admin/login", json={"username": "admin", "password": "secret1"})
+        # Non-admin cannot clear someone else's ledger or delete it.
+        self.assertEqual(
+            alice.post(f"/api/ledgers/{secret['id']}/clear-password").status_code, 403
+        )
+        self.assertEqual(alice.delete(f"/api/ledgers/{secret['id']}").status_code, 403)
+
+        # Admin can clear a password and delete without unlocking it.
+        res = self.client.post(f"/api/ledgers/{secret['id']}/clear-password")
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertFalse(self.client.get(f"/api/ledgers/{secret['id']}").get_json()["locked"])
+        self.assertEqual(self.client.delete(f"/api/ledgers/{secret['id']}").status_code, 200)
+
+        # Owner can delete their own ledger from the list.
+        self.assertEqual(alice.delete(f"/api/ledgers/{alice_trip['id']}").status_code, 200)
+        self.assertEqual(alice.get("/api/ledgers").get_json(), [])
+
+        # Profile update and user deletion protections.
+        res = alice.put("/api/auth/profile", json={"username": "alice2"})
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(admin.get("/api/admin/ledgers").status_code, 200)
+        self.assertEqual(res.get_json()["username"], "alice2")
+        res = alice.put(
+            "/api/auth/profile",
+            json={"current_password": "wrong", "new_password": "newsecret"},
+        )
+        self.assertEqual(res.status_code, 400)
+        res = alice.put(
+            "/api/auth/profile",
+            json={"current_password": "secret2", "new_password": "newsecret"},
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(alice.get("/api/auth/me").status_code, 200)
+        self.assertEqual(
+            self.client.delete(f"/api/users/{self.client.get('/api/auth/me').get_json()['id']}").status_code,
+            400,
+        )
+        self.assertEqual(self.client.delete(f"/api/users/{alice_id}").status_code, 200)
 
     def test_page_and_static_frontend_are_served(self):
         res = self.client.get("/")
@@ -516,12 +731,20 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         res = self.client.get("/static/js/ledger.js")
         self.assertEqual(res.status_code, 200)
+        res = self.client.get("/static/js/auth.js")
+        self.assertEqual(res.status_code, 200)
+        res = self.client.get("/static/js/settings.js")
+        self.assertEqual(res.status_code, 200)
+        res = self.client.get("/static/js/ledgers.js")
+        self.assertEqual(res.status_code, 200)
+        res = self.client.get("/admin")
+        self.assertEqual(res.status_code, 302)
 
     def test_supported_currencies_are_fetched_once_at_startup(self):
         res = self.client.get("/api/currencies")
         self.assertEqual(res.status_code, 200)
         self.assertEqual(
-            [entry["code"] for entry in res.get_json()],
+            res.get_json(),
             ["EUR", "GBP", "JPY", "USD"],
         )
         self.client.get("/api/currencies")

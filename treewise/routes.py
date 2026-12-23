@@ -7,7 +7,7 @@ import hashlib
 from flask import Blueprint, current_app, jsonify, request, session
 from werkzeug.security import check_password_hash
 
-from . import ledgers, transactions
+from . import auth, ledgers, transactions
 from .errors import Forbidden, InvalidInput, Unauthorized
 from .settlement import compute_settlement
 
@@ -83,14 +83,20 @@ def currencies():
     return jsonify(catalog.currencies())
 
 
-# --------------------------------------------------------------------- ledgers
+
+@api_bp.get("/ledgers")
+def list_ledgers():
+    user = auth.require_user()
+    owner_id = None if user["role"] == "admin" else user["id"]
+    return jsonify(ledgers.list_ledgers(_store(), owner_id=owner_id))
 
 
 @api_bp.post("/ledgers")
 def create_ledger():
+    user = auth.require_user()
     body = _json_body()
     store = _store()
-    path, config = ledgers.create_ledger(store, body)
+    path, config = ledgers.create_ledger(store, body, owner_id=user["id"])
     _remember_unlocked(config)
     return jsonify(ledgers.public_config(config, locked=False)), 201
 
@@ -132,10 +138,33 @@ def lock_ledger(ledger_id: str):
 
 @api_bp.delete("/ledgers/<ledger_id>")
 def delete_ledger(ledger_id: str):
-    store, _, config = _require_access(ledger_id)
+    store = _store()
+    with store.lock:
+        _, config = store.find_ledger(ledger_id)
+    user = auth.current_user()
+    privileged = user is not None and (
+        user["role"] == "admin" or config.get("owner_id") == user["id"]
+    )
+    if not privileged and not _unlocked(config):
+        raise Forbidden("this ledger is password protected")
     ledgers.delete_ledger(store, ledger_id)
     _forget_unlocked(config["id"])
     return jsonify({"ok": True})
+
+
+@api_bp.post("/ledgers/<ledger_id>/clear-password")
+def clear_ledger_password(ledger_id: str):
+    user = auth.require_user()
+    store = _store()
+    with store.lock:
+        path, config = store.find_ledger(ledger_id)
+        if user["role"] != "admin" and config.get("owner_id") != user["id"]:
+            raise Forbidden("only the ledger owner or an admin can clear this password")
+        if config.get("password_hash"):
+            config["password_hash"] = None
+            store.save_config(path, config)
+    _forget_unlocked(config["id"])
+    return jsonify({"ok": True, "locked": False})
 
 
 @api_bp.put("/ledgers/<ledger_id>/config")
@@ -146,8 +175,6 @@ def update_ledger_config(ledger_id: str):
     _remember_unlocked(config)
     return jsonify(ledgers.public_config(config, locked=False))
 
-
-# --------------------------------------------------------------------- people
 
 
 @api_bp.post("/ledgers/<ledger_id>/people")
@@ -165,8 +192,6 @@ def delete_person(ledger_id: str, person_id: str):
     return jsonify({"ok": True})
 
 
-# --------------------------------------------------------------- transactions
-
 
 @api_bp.post("/ledgers/<ledger_id>/transactions")
 def add_expense(ledger_id: str):
@@ -174,6 +199,14 @@ def add_expense(ledger_id: str):
     _require_access(ledger_id)
     tx = transactions.add_expense(_store(), ledger_id, body)
     return jsonify(tx), 201
+
+
+@api_bp.put("/ledgers/<ledger_id>/transactions/<tx_id>")
+def update_expense(ledger_id: str, tx_id: str):
+    body = _json_body()
+    _require_access(ledger_id)
+    tx = transactions.update_expense(_store(), ledger_id, tx_id, body)
+    return jsonify(tx)
 
 
 @api_bp.post("/ledgers/<ledger_id>/conversion")

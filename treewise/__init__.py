@@ -7,11 +7,11 @@ import secrets
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, redirect, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from . import currency
-from .admin_routes import admin_api_bp
+from .auth_routes import auth_api_bp
 from .errors import AppError
 from .routes import api_bp
 from .storage import Store
@@ -65,7 +65,7 @@ def create_app(
     app.json.sort_keys = False
 
     app.register_blueprint(api_bp)
-    app.register_blueprint(admin_api_bp)
+    app.register_blueprint(auth_api_bp)
 
     @app.get("/")
     def index():
@@ -74,7 +74,7 @@ def create_app(
     @app.get("/admin")
     @app.get("/admin/")
     def admin_page():
-        return send_from_directory(WEB_DIR, "admin.html")
+        return redirect("/#/admin")
 
     @app.get("/manifest.json")
     def manifest():

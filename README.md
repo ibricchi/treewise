@@ -1,7 +1,7 @@
 # Treewise
 
-A simple shared-expense splitting website where ledgers need no accounts. An
-optional site admin account exists for viewing the ledger list. Data is stored as
+A simple shared-expense splitting website. Ledgers can still be opened by their
+5-word id, while creating a ledger requires a user account. Data is stored as
 plain JSON / JSON Lines files.
 
 ## Run
@@ -47,7 +47,7 @@ friendly 5-word, dash-separated ID:
 ```text
 data/
   .secret_key
-  admin.json           optional site admin account (hashed password)
+  users.json           user accounts (hashed passwords and roles)
   ledgers/
     <uuid>/
       config.json        ledger ID, name, allowed currencies, people, password hash
@@ -59,11 +59,16 @@ Converting currencies fetches a live rate table and appends a
 `"type": "conversion"` record containing the rates used, so settlement always
 replays deterministically.
 
-## Admin
+## Accounts & Admin
 
-Visit `/admin`. On first access it lets you create the single admin account
-(stored hashed in `data/admin.json`); afterwards it shows a login page and a
-read-only list of all ledgers with their people's names.
+On first run, visit `/#/setup` to create the first admin account. Admins can
+open the **Admin** tab to create/edit/delete users and see a list of all
+ledgers. Normal users can open **My ledgers** to see the ledgers they created.
+Every ledger is recorded with its owner, and the old `/admin` address redirects
+to the in-app admin page (`/#/admin`). Both lists include each ledger's id,
+people, currencies, creation time, password status, plus **Clear password** and
+**Delete** actions. All users have a **Settings** page to change their own
+username and password.
 
 ## Mobile & PWA
 
@@ -74,12 +79,13 @@ for offline opening; API calls always go straight to the network.
 
 ## Features
 
-- Landing page with **New ledger** and **Open ledger**.
+- Landing page with **Open ledger** for everyone and **New ledger** for logged-in users (a **Log in** button takes its place when signed out).
 - Optional ledger password protection (signed, HttpOnly session cookie).
 - People, plus **joint users** with weighted members (for example 3:7). Joint
   users can pay or owe in transactions, while settlement is always calculated
   per individual.
 - Expenses with payer, participants, and optional per-person share weights.
+  Tap an existing expense to edit it; settlement updates automatically.
 - Per-ledger allowed currency list configured in Settings; leaving it empty allows every currency (new ledgers start this way).
 - Currency list pulled once from the free `open.er-api.com` API at startup; conversion events use live rates from the same service.
 - Per-currency individual balances and suggested settlement transfers.

@@ -13,15 +13,10 @@ from .errors import UpstreamError
 
 _RATES_URL = "https://open.er-api.com/v6/latest/USD"
 _TIMEOUT_SECONDS = 8
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 
 class CurrencyCatalog:
-    """Currency codes supported by the rates provider.
-
-    Loaded once when the app starts and then served from memory. The provider
-    returns rate keys rather than display names, so the UI uses codes as names.
-    """
-
     def __init__(self) -> None:
         self._codes: list[str] = []
         self._loaded = False
@@ -48,12 +43,11 @@ class CurrencyCatalog:
             self._loaded = True
             return True
 
-    def currencies(self) -> list[dict]:
-        return [{"code": code, "name": ""} for code in self._codes]
+    def currencies(self) -> list[str]:
+        return list(self._codes)
 
 
 def fetch_usd_rates() -> dict[str, float]:
-    """Fetch a USD-based rate table from the free open.er-api.com service."""
     req = urllib.request.Request(
         _RATES_URL,
         headers={"Accept": "application/json", "User-Agent": "treewise/1.0"},
@@ -97,7 +91,6 @@ def conversion_rates(currencies: list[str], to_currency: str) -> dict[str, float
 
     result: dict[str, float] = {}
     for code in currencies:
-        # usd_rates[c] = units of c per 1 USD
         rate = target_rate / values[code]
         result[code] = float(f"{rate:.10g}")
     return result

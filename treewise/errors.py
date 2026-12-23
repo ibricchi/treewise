@@ -1,7 +1,4 @@
-"""Domain errors.
-
-The domain modules raise these; the Flask layer maps them to JSON responses.
-"""
+"""Domain errors mapped to JSON responses by Flask."""
 
 
 class AppError(Exception):

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import shutil
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -10,11 +9,9 @@ from pathlib import Path
 
 from werkzeug.security import generate_password_hash
 
+from .currency import CURRENCY_RE
 from .errors import Conflict, InvalidInput, NotFound, StorageError
 from .storage import Store, utc_now
-
-_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
-
 
 def _positive_number(value, field: str):
     if isinstance(value, bool):
@@ -43,7 +40,7 @@ def normalize_currencies(raw) -> list[str]:
         if not isinstance(item, str):
             raise InvalidInput("currency codes must be strings")
         code = item.strip().upper()
-        if not _CURRENCY_RE.match(code):
+        if not CURRENCY_RE.match(code):
             raise InvalidInput(f"invalid currency code: {item!r}")
         if code not in result:
             result.append(code)
@@ -69,7 +66,7 @@ def _hash_password(password) -> str:
     return generate_password_hash(password)
 
 
-def create_ledger(store: Store, data: dict) -> tuple[Path, dict]:
+def create_ledger(store: Store, data: dict, owner_id: str | None = None) -> tuple[Path, dict]:
     name = _normalize_name(data.get("name"), "ledger name")
     currencies = normalize_currencies(data.get("currencies", []))
     password = data.get("password")
@@ -77,12 +74,38 @@ def create_ledger(store: Store, data: dict) -> tuple[Path, dict]:
         password_hash = None
     else:
         password_hash = _hash_password(password)
-    return store.create_ledger(name, currencies, password_hash)
+    return store.create_ledger(name, currencies, password_hash, owner_id=owner_id)
+
+
+def list_ledgers(store: Store, owner_id: str | None = None) -> list[dict]:
+    items = []
+    for folder, config in store.ledger_configs():
+        if owner_id is not None and config.get("owner_id") != owner_id:
+            continue
+        people = [
+            person.get("name", "")
+            for person in config.get("people", [])
+            if isinstance(person, dict) and person.get("name")
+        ]
+        items.append(
+            {
+                "id": config["id"],
+                "uuid": folder.name,
+                "name": config.get("name", ""),
+                "created_at": config.get("created_at"),
+                "locked": bool(config.get("password_hash")),
+                "currencies": config.get("currencies", []),
+                "people": people,
+                "owner_id": config.get("owner_id"),
+            }
+        )
+    items.sort(key=lambda item: (item.get("created_at") or "", item.get("name") or ""), reverse=True)
+    return items
 
 
 def add_person(store: Store, ledger_id: str, data: dict) -> dict:
     name = _normalize_name(data.get("name"), "person name")
-    kind = str(data.get("kind") or data.get("type") or "person").strip().lower()
+    kind = str(data.get("kind", "person")).strip().lower()
     if kind not in ("person", "joint"):
         raise InvalidInput("type must be 'person' or 'joint'")
 
@@ -124,7 +147,7 @@ def _joint_members(people: list[dict], raw_members) -> list[dict]:
     for item in raw_members:
         if not isinstance(item, dict):
             raise InvalidInput("invalid joint member")
-        person_id = item.get("person_id") or item.get("id")
+        person_id = item.get("person_id")
         if not isinstance(person_id, str) or person_id in seen:
             raise InvalidInput("joint members must be distinct")
         target = people_by_id.get(person_id)
