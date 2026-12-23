@@ -18,7 +18,12 @@ def compute_settlement(config: dict, transactions: list[dict]) -> dict:
     individuals = [p for p in config.get("people", []) if p.get("kind") == "person"]
     balances: dict[str, dict[str, Decimal]] = {p["id"]: {} for p in individuals}
 
-    def add(person_id: str, currency: str, delta: Decimal) -> None:
+    def add(
+        person_id: str,
+        currency: str,
+        delta: Decimal,
+        joint_members: dict | None = None,
+    ) -> None:
         person = people.get(person_id)
         if person is None:
             raise StorageError(f"transaction refers to unknown person {person_id}")
@@ -27,7 +32,9 @@ def compute_settlement(config: dict, transactions: list[dict]) -> dict:
             currency_balances[currency] = currency_balances.get(currency, Decimal(0)) + delta
             return
 
-        members = person.get("members", [])
+        if not joint_members or person_id not in joint_members:
+            raise StorageError(f"expense is missing joint weights for {person_id}")
+        members = joint_members[person_id]
         total_weight = sum((_decimal(m["weight"]) for m in members), Decimal(0))
         if total_weight <= 0:
             return
@@ -40,7 +47,8 @@ def compute_settlement(config: dict, transactions: list[dict]) -> dict:
         if tx_type == "expense":
             amount = _decimal(tx["amount"])
             currency = tx["currency"]
-            add(tx["paid_by"], currency, amount)
+            joints = tx["joints"]
+            add(tx["paid_by"], currency, amount, joints)
 
             shares = tx.get("shares", [])
             total_weight = sum((_decimal(s["weight"]) for s in shares), Decimal(0))
@@ -48,7 +56,7 @@ def compute_settlement(config: dict, transactions: list[dict]) -> dict:
                 continue
             for share in shares:
                 owed = amount * _decimal(share["weight"]) / total_weight
-                add(share["person_id"], currency, -owed)
+                add(share["person_id"], currency, -owed, joints)
 
         elif tx_type == "conversion":
             target = tx["to_currency"]

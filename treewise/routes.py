@@ -184,6 +184,14 @@ def add_person(ledger_id: str):
     return jsonify(person), 201
 
 
+@api_bp.put("/ledgers/<ledger_id>/people/<person_id>")
+def update_person(ledger_id: str, person_id: str):
+    body = _json_body()
+    _require_access(ledger_id)
+    person = ledgers.update_person(_store(), ledger_id, person_id, body)
+    return jsonify(person)
+
+
 @api_bp.delete("/ledgers/<ledger_id>/people/<person_id>")
 def delete_person(ledger_id: str, person_id: str):
     _require_access(ledger_id)
@@ -206,6 +214,13 @@ def update_expense(ledger_id: str, tx_id: str):
     _require_access(ledger_id)
     tx = transactions.update_expense(_store(), ledger_id, tx_id, body)
     return jsonify(tx)
+
+
+@api_bp.delete("/ledgers/<ledger_id>/transactions/<tx_id>")
+def delete_expense(ledger_id: str, tx_id: str):
+    _require_access(ledger_id)
+    transactions.delete_expense(_store(), ledger_id, tx_id)
+    return jsonify({"ok": True})
 
 
 @api_bp.post("/ledgers/<ledger_id>/conversion")

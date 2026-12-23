@@ -226,6 +226,106 @@ class TreewiseTestCase(unittest.TestCase):
         ledger = self.create_ledger()
         self.assertTrue(set(ledger["id"].split("-")).issubset(words))
 
+    def test_optional_transaction_date_and_notes(self):
+        ledger = self.create_ledger(currencies=["GBP", "EUR"])
+        gid = ledger["id"]
+        alice = self.add_person(gid, "Alice")
+        bob = self.add_person(gid, "Bob")
+        res = self.client.post(
+            f"/api/ledgers/{gid}/transactions",
+            json={
+                "description": "Dinner",
+                "amount": 100,
+                "currency": "GBP",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+                "date": "2025-02-03",
+                "notes": "Birthday dinner",
+            },
+        )
+        self.assertEqual(res.status_code, 201, res.get_json())
+        tx = res.get_json()
+        self.assertEqual(tx["date"], "2025-02-03")
+        self.assertEqual(tx["notes"], "Birthday dinner")
+
+        res = self.client.put(
+            f"/api/ledgers/{gid}/transactions/{tx['id']}",
+            json={
+                "description": "Dinner",
+                "amount": 100,
+                "currency": "GBP",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+                "date": "",
+                "notes": "",
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertIsNone(res.get_json()["date"])
+        self.assertIsNone(res.get_json()["notes"])
+
+        res = self.client.post(
+            f"/api/ledgers/{gid}/transactions",
+            json={
+                "description": "Dinner",
+                "amount": 100,
+                "currency": "GBP",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+                "date": "not-a-date",
+            },
+        )
+        self.assertEqual(res.status_code, 400)
+
+        with mock.patch(
+            "treewise.currency.conversion_rates",
+            return_value={"GBP": 2.0},
+        ):
+            res = self.client.post(
+                f"/api/ledgers/{gid}/conversion",
+                json={
+                    "to_currency": "EUR",
+                    "date": "2025-02-04",
+                    "notes": "Converted for trip",
+                },
+            )
+        self.assertEqual(res.status_code, 201, res.get_json())
+        conversion = res.get_json()
+        self.assertEqual(conversion["date"], "2025-02-04")
+        self.assertEqual(conversion["notes"], "Converted for trip")
+
+    def test_delete_expense_removes_transaction_and_updates_settlement(self):
+        ledger = self.create_ledger()
+        gid = ledger["id"]
+        alice = self.add_person(gid, "Alice")
+        bob = self.add_person(gid, "Bob")
+        res = self.client.post(
+            f"/api/ledgers/{gid}/transactions",
+            json={
+                "description": "Dinner",
+                "amount": 100,
+                "currency": "GBP",
+                "paid_by": alice["id"],
+                "shares": [{"person_id": bob["id"], "weight": 1}],
+            },
+        )
+        self.assertEqual(res.status_code, 201, res.get_json())
+        tx = res.get_json()
+
+        res = self.client.delete(f"/api/ledgers/{gid}/transactions/{tx['id']}")
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertEqual(res.get_json(), {"ok": True})
+
+        data = self.get_ledger(gid)
+        self.assertEqual(data["transactions"], [])
+        gbp = next(c for c in data["settlement"]["currencies"] if c["currency"] == "GBP")
+        self.assertTrue(all(row["amount"] == 0 for row in gbp["balances"]))
+
+        tx_path = next(path for path in (self.data_dir / "ledgers").glob("*/transactions.jsonl"))
+        self.assertEqual(tx_path.read_text(), "")
+        res = self.client.delete(f"/api/ledgers/{gid}/transactions/{tx['id']}")
+        self.assertEqual(res.status_code, 404)
+
     def test_joint_payer_splits_settlement_per_individual(self):
         ledger = self.create_ledger()
         gid = ledger["id"]
@@ -308,6 +408,85 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertEqual(gbp["transfers"][0]["from_name"], "Bob")
         self.assertEqual(gbp["transfers"][0]["to_name"], "Alice")
         self.assertAlmostEqual(gbp["transfers"][0]["amount"], 70.0)
+
+    def test_joint_weight_changes_only_apply_to_new_expenses(self):
+        ledger = self.create_ledger()
+        gid = ledger["id"]
+        alice = self.add_person(gid, "Alice")
+        bob = self.add_person(gid, "Bob")
+        res = self.client.post(
+            f"/api/ledgers/{gid}/people",
+            json={
+                "name": "Household",
+                "kind": "joint",
+                "members": [
+                    {"person_id": alice["id"], "weight": 1},
+                    {"person_id": bob["id"], "weight": 1},
+                ],
+            },
+        )
+        joint = res.get_json()
+
+        def add_joint_expense(description):
+            res = self.client.post(
+                f"/api/ledgers/{gid}/transactions",
+                json={
+                    "description": description,
+                    "amount": 100,
+                    "currency": "GBP",
+                    "paid_by": joint["id"],
+                    "shares": [{"person_id": alice["id"], "weight": 1}],
+                },
+            )
+            self.assertEqual(res.status_code, 201, res.get_json())
+            return res.get_json()
+
+        old_expense = add_joint_expense("Old expense")
+
+        res = self.client.put(
+            f"/api/ledgers/{gid}/people/{joint['id']}",
+            json={
+                "name": "Household",
+                "members": [
+                    {"person_id": alice["id"], "weight": 2},
+                    {"person_id": bob["id"], "weight": 8},
+                ],
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertEqual(res.get_json()["members"][0]["weight"], 2)
+        self.assertEqual(res.get_json()["members"][1]["weight"], 8)
+
+        data = self.get_ledger(gid)
+        gbp = next(c for c in data["settlement"]["currencies"] if c["currency"] == "GBP")
+        balances = {row["name"]: row["amount"] for row in gbp["balances"]}
+        self.assertAlmostEqual(balances["Alice"], -50.0)
+        self.assertAlmostEqual(balances["Bob"], 50.0)
+
+        add_joint_expense("New expense")
+        data = self.get_ledger(gid)
+        gbp = next(c for c in data["settlement"]["currencies"] if c["currency"] == "GBP")
+        balances = {row["name"]: row["amount"] for row in gbp["balances"]}
+        self.assertAlmostEqual(balances["Alice"], -130.0)
+        self.assertAlmostEqual(balances["Bob"], 130.0)
+
+        # Editing an old expense keeps its original joint weights.
+        res = self.client.put(
+            f"/api/ledgers/{gid}/transactions/{old_expense['id']}",
+            json={
+                "description": "Old expense edited",
+                "amount": 200,
+                "currency": "GBP",
+                "paid_by": joint["id"],
+                "shares": [{"person_id": alice["id"], "weight": 1}],
+            },
+        )
+        self.assertEqual(res.status_code, 200, res.get_json())
+        data = self.get_ledger(gid)
+        gbp = next(c for c in data["settlement"]["currencies"] if c["currency"] == "GBP")
+        balances = {row["name"]: row["amount"] for row in gbp["balances"]}
+        self.assertAlmostEqual(balances["Alice"], -180.0)
+        self.assertAlmostEqual(balances["Bob"], 180.0)
 
     def test_conversion_merges_balances_into_target_currency(self):
         ledger = self.create_ledger(currencies=["USD", "EUR"])
@@ -673,7 +852,20 @@ class TreewiseTestCase(unittest.TestCase):
         )
 
         trip = self.create_ledger(name="Trip", currencies=[])
-        self.add_person(trip["id"], "Alice")
+        trip_alice = self.add_person(trip["id"], "Alice")
+        trip_bob = self.add_person(trip["id"], "Bob")
+        res = self.client.post(
+            f"/api/ledgers/{trip['id']}/people",
+            json={
+                "name": "Household",
+                "kind": "joint",
+                "members": [
+                    {"person_id": trip_alice["id"], "weight": 1},
+                    {"person_id": trip_bob["id"], "weight": 1},
+                ],
+            },
+        )
+        self.assertEqual(res.status_code, 201, res.get_json())
         secret = self.create_ledger(name="Secret", password="pass", currencies=["GBP"])
         self.add_person(secret["id"], "Carol")
         alice_trip = self.create_ledger(client=alice, name="Alice trip", currencies=[])
@@ -683,7 +875,7 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         ledgers = {ledger["id"]: ledger for ledger in res.get_json()}
         self.assertEqual(len(ledgers), 3)
-        self.assertEqual(ledgers[trip["id"]]["people"], ["Alice"])
+        self.assertEqual(ledgers[trip["id"]]["people"], ["Alice", "Bob"])
         self.assertTrue(ledgers[secret["id"]]["locked"])
         self.assertEqual(ledgers[alice_trip["id"]]["owner_id"], alice_id)
         self.assertNotIn("password_hash", ledgers[secret["id"]])
@@ -755,7 +947,7 @@ class TreewiseTestCase(unittest.TestCase):
         self.assertEqual(data["flag"], "🇬🇧")
         self.assertIn("messages", data)
         res = self.client.get("/admin")
-        self.assertEqual(res.status_code, 302)
+        self.assertEqual(res.status_code, 404)
 
     def test_currencies_are_loaded_from_file_at_startup(self):
         res = self.client.get("/api/currencies")

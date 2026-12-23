@@ -11,14 +11,15 @@ import {
 } from "./ui.js";
 
 const TABS = [
-  { key: "ledger", labelKey: "ledger.tabLedger" },
+  { key: "settlements", labelKey: "ledger.tabSettlements" },
+  { key: "expenses", labelKey: "ledger.tabExpenses" },
   { key: "people", labelKey: "ledger.tabPeople" },
   { key: "convert", labelKey: "ledger.tabConvert" },
   { key: "settings", labelKey: "ledger.tabSettings" },
 ];
 
-export async function renderLedger(root, ledgerId, activeTab = "ledger") {
-  if (!TABS.some((tab) => tab.key === activeTab)) activeTab = "ledger";
+export async function renderLedger(root, ledgerId, activeTab = "settlements") {
+  if (!TABS.some((tab) => tab.key === activeTab)) activeTab = "settlements";
   root.innerHTML = `<div class="loading">${t("ledger.opening")}</div>`;
 
   let data;
@@ -105,6 +106,11 @@ function peopleSectionHtml(data, peopleById, individuals) {
               <strong>${escapeHtml(person.name)}</strong>
               ${extra}
               <span class="person-actions">
+                ${
+                  person.kind === "joint"
+                    ? `<button class="btn small" type="button" data-edit-joint="${escapeHtml(person.id)}">${t("ledger.edit")}</button>`
+                    : ""
+                }
                 <button class="btn small danger" data-delete-person="${escapeHtml(person.id)}" data-person-name="${escapeHtml(person.name)}">${t("ledger.remove")}</button>
               </span>
             </li>`;
@@ -192,12 +198,25 @@ function expenseFormHtml(data, effectiveCurrencies, tx = null) {
         <label>${t("ledger.paidBy")}
           <select name="paid_by">${paidByOptions}</select>
         </label>
+        <label>${t("ledger.dateOptional")}
+          <input type="date" name="date" value="${escapeHtml(tx?.date || "")}">
+        </label>
+        <label>${t("ledger.notesOptional")}
+          <textarea name="notes" rows="2" maxlength="1000" placeholder="${t("ledger.notesOptional")}">${escapeHtml(tx?.notes || "")}</textarea>
+        </label>
       </div>
       <fieldset>
         <legend>${t("ledger.splitBetween")} <span class="muted">${t("ledger.optionalWeights")}</span></legend>
         <div class="shares-grid">${shareRows}</div>
       </fieldset>
-      <button class="btn primary" type="submit">${t(tx ? "ledger.saveChanges" : "ledger.addExpense")}</button>
+      <div class="modal-actions">
+        ${
+          tx
+            ? `<button class="btn danger" id="delete-expense" type="button">${t("ledgers.delete")}</button>`
+            : ""
+        }
+        <button class="btn primary" type="submit">${t(tx ? "ledger.saveChanges" : "ledger.addExpense")}</button>
+      </div>
     </form>`;
 }
 
@@ -268,10 +287,11 @@ function transactionHtml(tx, nameOf) {
         <span>${escapeHtml(formatMoney(tx.amount, tx.currency))}</span>
       </div>
       <div class="muted small">
-        ${escapeHtml(formatTime(tx.created_at))} ·
+        ${escapeHtml(tx.date || formatTime(tx.created_at))} ·
         ${t("ledger.paidBy")} ${escapeHtml(nameOf(tx.paid_by))} ·
         ${t("ledger.for")} ${shares}
       </div>
+      ${tx.notes ? `<div class="muted small tx-notes">${escapeHtml(tx.notes)}</div>` : ""}
     </li>`;
   }
 
@@ -288,10 +308,11 @@ function transactionHtml(tx, nameOf) {
         <span class="badge">${t("ledger.conversion")}</span>
       </div>
       <div class="muted small">
-        ${escapeHtml(formatTime(tx.created_at))} ·
+        ${escapeHtml(tx.date || formatTime(tx.created_at))} ·
         ${escapeHtml(t("ledger.convertedTo", { currency: tx.to_currency }))} ·
         ${rates}
       </div>
+      ${tx.notes ? `<div class="muted small tx-notes">${escapeHtml(tx.notes)}</div>` : ""}
     </li>`;
   }
 
@@ -327,6 +348,12 @@ function conversionSectionHtml(data, effectiveCurrencies) {
         </label>
         <label>${t("ledger.descriptionOptional")}
           <input type="text" name="description" maxlength="200" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="${t("ledger.settlePlaceholder")}">
+        </label>
+        <label>${t("ledger.dateOptional")}
+          <input type="date" name="date">
+        </label>
+        <label>${t("ledger.notesOptional")}
+          <textarea name="notes" rows="2" maxlength="1000" placeholder="${t("ledger.notesOptional")}"></textarea>
         </label>
       </div>
       <button class="btn" type="submit">${t("ledger.convertBalances")}</button>
@@ -371,6 +398,9 @@ function settingsSectionHtml(data) {
 }
 
 function tabContentHtml(tab, data, peopleById, individuals, nameOf, effectiveCurrencies) {
+  if (tab === "expenses") {
+    return transactionsSectionHtml(data, nameOf);
+  }
   if (tab === "people") {
     return peopleSectionHtml(data, peopleById, individuals);
   }
@@ -380,7 +410,7 @@ function tabContentHtml(tab, data, peopleById, individuals, nameOf, effectiveCur
   if (tab === "settings") {
     return settingsSectionHtml(data);
   }
-  return settlementSectionHtml(data) + transactionsSectionHtml(data, nameOf);
+  return settlementSectionHtml(data);
 }
 
 function renderLedgerView(root, data, currencyList, activeTab) {
@@ -491,8 +521,8 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
       openExpenseModal(
         data,
         effectiveCurrencies,
-        async () => {
-          toast(t("ledger.expenseUpdated"));
+        async (deleted = false) => {
+          toast(t(deleted ? "ledger.expenseDeleted" : "ledger.expenseUpdated"));
           await refresh();
         },
         tx
@@ -503,6 +533,13 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
       open();
+    });
+  });
+
+  root.querySelectorAll("[data-edit-joint]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const person = data.people.find((item) => item.id === button.dataset.editJoint);
+      if (person) openJointModal(data, person, refresh);
     });
   });
 
@@ -587,6 +624,8 @@ function bindLedgerEvents(root, data, activeTab, settingsCurrencyContainer, effe
         await api.addConversion(id, {
           to_currency: convertForm.elements["to_currency"].value,
           description: convertForm.elements["description"].value,
+          date: convertForm.elements["date"].value,
+          notes: convertForm.elements["notes"].value,
         });
         toast(t("ledger.balancesConverted"));
         await refresh();
@@ -673,6 +712,80 @@ async function shareLedger(data) {
   }
 }
 
+function openJointModal(data, person, onSaved) {
+  const peopleById = new Map(data.people.map((item) => [item.id, item]));
+  const rows = (person.members || [])
+    .map((member) => {
+      const name = peopleById.get(member.person_id)?.name || "?";
+      return `<div class="joint-row">
+        <span>${escapeHtml(name)}</span>
+        <input type="number" class="weight-input" data-member-id="${escapeHtml(member.person_id)}" value="${escapeHtml(member.weight)}" min="0.0001" step="any" aria-label="${escapeHtml(t("ledger.weightFor", { name }))}">
+      </div>`;
+    })
+    .join("");
+
+  const modalRoot = document.getElementById("modal-root");
+  modalRoot.innerHTML = `
+    <div class="modal-overlay" id="joint-modal-overlay">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="joint-modal-title">
+        <div class="modal-header">
+          <h2 id="joint-modal-title">${t("ledger.editJoint")}</h2>
+          <button class="modal-close" id="joint-modal-close" type="button" aria-label="${t("common.close")}">×</button>
+        </div>
+        <form id="edit-joint-form" autocomplete="off">
+          <label>${t("ledger.name")}
+            <input type="text" name="name" required maxlength="80" autocomplete="off" value="${escapeHtml(person.name)}">
+          </label>
+          <fieldset>
+            <legend>${t("ledger.percentages")}</legend>
+            <p class="muted small">${t("ledger.percentagesHint")}</p>
+            <div class="joint-members">${rows}</div>
+          </fieldset>
+          <button class="btn primary" type="submit">${t("ledger.saveChanges")}</button>
+        </form>
+      </div>
+    </div>`;
+
+  document.body.classList.add("modal-open");
+  const overlay = document.getElementById("joint-modal-overlay");
+  const close = () => {
+    modalRoot.innerHTML = "";
+    document.body.classList.remove("modal-open");
+    document.removeEventListener("keydown", onKeyDown);
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKeyDown);
+  document.getElementById("joint-modal-close").addEventListener("click", close);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) close();
+  });
+
+  const form = document.getElementById("edit-joint-form");
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const members = [...form.querySelectorAll("[data-member-id]")].map((input) => ({
+      person_id: input.dataset.memberId,
+      weight: input.value || "1",
+    }));
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      await api.updatePerson(data.id, person.id, {
+        name: form.elements["name"].value,
+        members,
+      });
+      toast(t("ledger.jointUpdated"));
+      close();
+      await onSaved();
+    } catch (err) {
+      toast(err.message, "error");
+      button.disabled = false;
+    }
+  });
+}
+
 function openExpenseModal(data, effectiveCurrencies, onSaved, tx = null) {
   const modalRoot = document.getElementById("modal-root");
   modalRoot.innerHTML = `
@@ -705,13 +818,28 @@ function openExpenseModal(data, effectiveCurrencies, onSaved, tx = null) {
 
   const form = document.getElementById("expense-form");
   form.querySelector('input[name="description"]').focus();
-  wireExpenseForm(form, data.id, tx, async () => {
+  wireExpenseForm(form, data.id, tx, async (deleted = false) => {
     close();
-    await onSaved();
+    await onSaved(deleted);
   });
 }
 
 function wireExpenseForm(form, ledgerId, tx, onSaved) {
+  const deleteButton = form.querySelector("#delete-expense");
+  if (deleteButton) {
+    deleteButton.addEventListener("click", async () => {
+      if (!confirm(t("ledger.confirmDeleteExpense"))) return;
+      deleteButton.disabled = true;
+      try {
+        await api.deleteExpense(ledgerId, tx.id);
+        await onSaved(true);
+      } catch (err) {
+        toast(err.message, "error");
+        deleteButton.disabled = false;
+      }
+    });
+  }
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const shares = [];
@@ -737,11 +865,13 @@ function wireExpenseForm(form, ledgerId, tx, onSaved) {
       currency: form.elements["currency"].value,
       paid_by: form.elements["paid_by"].value,
       shares,
+      date: form.elements["date"].value,
+      notes: form.elements["notes"].value,
     };
     try {
       if (tx) await api.updateExpense(ledgerId, tx.id, payload);
       else await api.addExpense(ledgerId, payload);
-      await onSaved();
+      await onSaved(false);
     } catch (err) {
       toast(err.message, "error");
       button.disabled = false;

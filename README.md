@@ -64,8 +64,8 @@ replays deterministically.
 On first run, visit `/#/setup` to create the first admin account. Admins can
 open the **Admin** tab to create/edit/delete users and see a list of all
 ledgers. Normal users can open **My ledgers** to see the ledgers they created.
-Every ledger is recorded with its owner, and the old `/admin` address redirects
-to the in-app admin page (`/#/admin`). Both lists include each ledger's id,
+Every ledger is recorded with its owner, and admins use the in-app admin page
+(`/#/admin`). Both lists include each ledger's id,
 people, currencies, creation time, password status, plus **Clear password** and
 **Delete** actions. All users have a **Settings** page to change their own
 username and password.

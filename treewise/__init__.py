@@ -7,7 +7,7 @@ import secrets
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, jsonify, redirect, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from . import currency
@@ -63,11 +63,6 @@ def create_app(data_dir: str | os.PathLike | None = None) -> Flask:
     @app.get("/")
     def index():
         return send_from_directory(WEB_DIR, "index.html")
-
-    @app.get("/admin")
-    @app.get("/admin/")
-    def admin_page():
-        return redirect("/#/admin")
 
     @app.get("/manifest.json")
     def manifest():

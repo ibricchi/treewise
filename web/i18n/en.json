@@ -101,7 +101,6 @@
     "admin.saved": "Saved",
     "admin.confirmDelete": "Delete user {username}?",
     "admin.userDeleted": "User deleted",
-    "ledger.tabLedger": "Ledger",
     "ledger.tabPeople": "People",
     "ledger.tabConvert": "Convert",
     "ledger.tabSettings": "Settings",
@@ -188,6 +187,17 @@
     "ledger.sharedTitle": "Treewise — {name}",
     "ledger.linkCopied": "Ledger link copied",
     "ledger.copyPrompt": "Copy this ledger link:",
-    "ledger.splitMin": "Select at least one person to split between"
+    "ledger.splitMin": "Select at least one person to split between",
+    "ledger.edit": "Edit",
+    "ledger.editJoint": "Edit joint user",
+    "ledger.percentages": "Member percentages",
+    "ledger.percentagesHint": "Changes only affect new expenses.",
+    "ledger.jointUpdated": "Joint user updated",
+    "ledger.expenseDeleted": "Expense deleted",
+    "ledger.confirmDeleteExpense": "Delete this expense? This cannot be undone.",
+    "ledger.dateOptional": "Date (optional)",
+    "ledger.notesOptional": "Notes (optional)",
+    "ledger.tabSettlements": "Settlements",
+    "ledger.tabExpenses": "Expenses"
   }
 }

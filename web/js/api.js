@@ -70,12 +70,16 @@ export const api = {
   lockLedger: (id) => send("POST", `/api/ledgers/${enc(id)}/lock`),
   updateConfig: (id, body) => send("PUT", `/api/ledgers/${enc(id)}/config`, body),
   addPerson: (id, body) => send("POST", `/api/ledgers/${enc(id)}/people`, body),
+  updatePerson: (id, personId, body) =>
+    send("PUT", `/api/ledgers/${enc(id)}/people/${enc(personId)}`, body),
   deletePerson: (id, personId) =>
     send("DELETE", `/api/ledgers/${enc(id)}/people/${enc(personId)}`),
   addExpense: (id, body) =>
     send("POST", `/api/ledgers/${enc(id)}/transactions`, body),
   updateExpense: (id, txId, body) =>
     send("PUT", `/api/ledgers/${enc(id)}/transactions/${enc(txId)}`, body),
+  deleteExpense: (id, txId) =>
+    send("DELETE", `/api/ledgers/${enc(id)}/transactions/${enc(txId)}`),
   addConversion: (id, body) =>
     send("POST", `/api/ledgers/${enc(id)}/conversion`, body),
   deleteLedger: (id) => send("DELETE", `/api/ledgers/${enc(id)}`),

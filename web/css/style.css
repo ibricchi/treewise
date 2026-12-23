@@ -401,6 +401,8 @@ input[type="text"],
 input[type="password"],
 input[type="number"],
 input[type="search"],
+input[type="date"],
+textarea,
 select {
   display: block;
   width: 100%;
@@ -420,13 +422,15 @@ select {
   background: rgba(255, 255, 255, 0.75);
 }
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: none;
   background: var(--sticky);
   border-bottom-color: var(--pen);
 }
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible {
   outline: 2px solid var(--pen);
   outline-offset: 1px;
 }
@@ -549,7 +553,7 @@ legend {
   border-bottom: 1px dashed rgba(88, 124, 160, 0.35);
 }
 .people-list li:last-child { border-bottom: none; }
-.people-list .person-actions { margin-left: auto; }
+.people-list .person-actions { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
 
 .badge {
   display: inline-block;
@@ -1108,4 +1112,13 @@ legend {
 }
 .flag-btn:hover {
   background: var(--sticky);
+}
+
+textarea {
+  resize: vertical;
+  min-height: 72px;
+}
+.tx-notes {
+  white-space: pre-wrap;
+  margin-top: 0.15rem;
 }

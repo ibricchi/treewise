@@ -85,7 +85,9 @@ def list_ledgers(store: Store, owner_id: str | None = None) -> list[dict]:
         people = [
             person.get("name", "")
             for person in config.get("people", [])
-            if isinstance(person, dict) and person.get("name")
+            if isinstance(person, dict)
+            and person.get("kind") == "person"
+            and person.get("name")
         ]
         items.append(
             {
@@ -137,6 +139,33 @@ def add_person(store: Store, ledger_id: str, data: dict) -> dict:
         return person
 
 
+def update_person(store: Store, ledger_id: str, person_id: str, data: dict) -> dict:
+    with store.lock:
+        path, config = store.find_ledger(ledger_id)
+        people = config.setdefault("people", [])
+        person = next((p for p in people if p["id"] == person_id), None)
+        if person is None:
+            raise NotFound("person not found")
+
+        if data.get("name") is not None:
+            name = _normalize_name(data.get("name"), "person name")
+            if any(
+                other["id"] != person_id
+                and other.get("name", "").strip().lower() == name.lower()
+                for other in people
+            ):
+                raise Conflict(f"a person named '{name}' already exists")
+            person["name"] = name
+
+        if data.get("members") is not None:
+            if person.get("kind") != "joint":
+                raise InvalidInput("only joint users have member weights")
+            person["members"] = _joint_members(people, data.get("members"))
+
+        store.save_config(path, config)
+        return person
+
+
 def _joint_members(people: list[dict], raw_members) -> list[dict]:
     if not isinstance(raw_members, list) or len(raw_members) < 2:
         raise InvalidInput("a joint user needs at least two members")
@@ -181,6 +210,11 @@ def delete_person(store: Store, ledger_id: str, person_id: str) -> None:
             if tx.get("paid_by") == person_id:
                 raise Conflict("person is referenced by existing transactions")
             if any(s.get("person_id") == person_id for s in tx.get("shares", [])):
+                raise Conflict("person is referenced by existing transactions")
+            if any(
+                any(m.get("person_id") == person_id for m in members)
+                for members in tx["joints"].values()
+            ):
                 raise Conflict("person is referenced by existing transactions")
 
         config["people"] = [p for p in people if p["id"] != person_id]

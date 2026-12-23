@@ -101,7 +101,6 @@
     "admin.saved": "Guardado",
     "admin.confirmDelete": "¿Eliminar al usuario {username}?",
     "admin.userDeleted": "Usuario eliminado",
-    "ledger.tabLedger": "Libro",
     "ledger.tabPeople": "Personas",
     "ledger.tabConvert": "Convertir",
     "ledger.tabSettings": "Ajustes",
@@ -188,6 +187,17 @@
     "ledger.sharedTitle": "Treewise — {name}",
     "ledger.linkCopied": "Enlace del libro copiado",
     "ledger.copyPrompt": "Copia este enlace del libro:",
-    "ledger.splitMin": "Selecciona al menos una persona para dividir"
+    "ledger.splitMin": "Selecciona al menos una persona para dividir",
+    "ledger.edit": "Editar",
+    "ledger.editJoint": "Editar usuario conjunto",
+    "ledger.percentages": "Porcentajes de miembros",
+    "ledger.percentagesHint": "Los cambios solo afectan a gastos nuevos.",
+    "ledger.jointUpdated": "Usuario conjunto actualizado",
+    "ledger.expenseDeleted": "Gasto eliminado",
+    "ledger.confirmDeleteExpense": "¿Eliminar este gasto? No se puede deshacer.",
+    "ledger.dateOptional": "Fecha (opcional)",
+    "ledger.notesOptional": "Notas (opcionales)",
+    "ledger.tabSettlements": "Liquidaciones",
+    "ledger.tabExpenses": "Gastos"
   }
 }

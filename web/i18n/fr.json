@@ -101,7 +101,6 @@
     "admin.saved": "Enregistré",
     "admin.confirmDelete": "Supprimer l'utilisateur {username} ?",
     "admin.userDeleted": "Utilisateur supprimé",
-    "ledger.tabLedger": "Carnet",
     "ledger.tabPeople": "Personnes",
     "ledger.tabConvert": "Convertir",
     "ledger.tabSettings": "Réglages",
@@ -188,6 +187,17 @@
     "ledger.sharedTitle": "Treewise — {name}",
     "ledger.linkCopied": "Lien du carnet copié",
     "ledger.copyPrompt": "Copiez ce lien de carnet :",
-    "ledger.splitMin": "Sélectionnez au moins une personne pour répartir"
+    "ledger.splitMin": "Sélectionnez au moins une personne pour répartir",
+    "ledger.edit": "Modifier",
+    "ledger.editJoint": "Modifier l'utilisateur groupé",
+    "ledger.percentages": "Pourcentages des membres",
+    "ledger.percentagesHint": "Les modifications ne s'appliquent qu'aux nouvelles dépenses.",
+    "ledger.jointUpdated": "Utilisateur groupé mis à jour",
+    "ledger.expenseDeleted": "Dépense supprimée",
+    "ledger.confirmDeleteExpense": "Supprimer cette dépense ? Action irréversible.",
+    "ledger.dateOptional": "Date (facultatif)",
+    "ledger.notesOptional": "Notes (facultatif)",
+    "ledger.tabSettlements": "Règlements",
+    "ledger.tabExpenses": "Dépenses"
   }
 }

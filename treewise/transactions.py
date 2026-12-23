@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from . import currency
@@ -36,6 +37,32 @@ def _json_number(number: Decimal):
     if number == number.to_integral_value():
         return int(number)
     return float(number)
+
+
+def _optional_date(raw) -> str | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise InvalidInput("date must be YYYY-MM-DD")
+    value = raw.strip()
+    if not value:
+        return None
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise InvalidInput("date must be YYYY-MM-DD") from exc
+    return value
+
+
+def _optional_notes(raw) -> str | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise InvalidInput("notes must be a string")
+    notes = raw.strip()
+    if len(notes) > 1000:
+        raise InvalidInput("notes must be at most 1000 characters")
+    return notes or None
 
 
 def _expense_fields(config: dict, data: dict, existing: dict | None = None) -> dict:
@@ -85,17 +112,33 @@ def _expense_fields(config: dict, data: dict, existing: dict | None = None) -> d
         "currency": code,
         "paid_by": paid_by,
         "shares": shares,
+        "date": _optional_date(data.get("date")),
+        "notes": _optional_notes(data.get("notes")),
+    }
+
+
+def _joint_snapshots(config: dict, person_ids: set[str]) -> dict:
+    return {
+        person["id"]: [
+            {"person_id": member["person_id"], "weight": member["weight"]}
+            for member in person.get("members", [])
+        ]
+        for person in config.get("people", [])
+        if person.get("kind") == "joint" and person["id"] in person_ids
     }
 
 
 def add_expense(store: Store, ledger_id: str, data: dict) -> dict:
     with store.lock:
         path, config = store.find_ledger(ledger_id)
+        fields = _expense_fields(config, data)
+        referenced = {fields["paid_by"], *(share["person_id"] for share in fields["shares"])}
         tx = {
             "id": str(uuid.uuid4()),
             "type": "expense",
             "created_at": utc_now(),
-            **_expense_fields(config, data),
+            **fields,
+            "joints": _joint_snapshots(config, referenced),
         }
         store.append_transaction(path, tx)
         return tx
@@ -115,12 +158,36 @@ def update_expense(store: Store, ledger_id: str, tx_id: str, data: dict) -> dict
         )
         if index is None:
             raise NotFound("expense not found")
-        transactions[index] = {
-            **transactions[index],
-            **_expense_fields(config, data, existing=transactions[index]),
-        }
+        existing = transactions[index]
+        fields = _expense_fields(config, data, existing=existing)
+        updated = {**existing, **fields}
+        referenced = {fields["paid_by"], *(share["person_id"] for share in fields["shares"])}
+        joints = dict(existing["joints"])
+        for joint_id, members in _joint_snapshots(config, referenced).items():
+            if joint_id not in joints:
+                joints[joint_id] = members
+        updated["joints"] = joints
+        transactions[index] = updated
         store.replace_transactions(path, transactions)
-        return transactions[index]
+        return updated
+
+
+def delete_expense(store: Store, ledger_id: str, tx_id: str) -> None:
+    with store.lock:
+        path, _ = store.find_ledger(ledger_id)
+        transactions = store.read_transactions(path)
+        index = next(
+            (
+                i
+                for i, tx in enumerate(transactions)
+                if tx.get("id") == tx_id and tx.get("type") == "expense"
+            ),
+            None,
+        )
+        if index is None:
+            raise NotFound("expense not found")
+        del transactions[index]
+        store.replace_transactions(path, transactions)
 
 
 def _seen_currencies(transactions_list: list[dict]) -> list[str]:
@@ -169,6 +236,8 @@ def add_conversion(store: Store, ledger_id: str, data: dict) -> dict:
             "description": description,
             "to_currency": to_currency,
             "rates": rates,
+            "date": _optional_date(data.get("date")),
+            "notes": _optional_notes(data.get("notes")),
         }
         store.append_transaction(path, tx)
         return tx
